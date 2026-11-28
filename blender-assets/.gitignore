@@ -1,0 +1,4 @@
+# Blender backups, Python caches and run logs
+*.blend[0-9]
+__pycache__/
+logs/

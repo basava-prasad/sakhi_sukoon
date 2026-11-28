@@ -117,8 +117,8 @@ export const boxes: Box[] = [
     tagline: "The everyday essentials, wrapped in love.",
     description:
       "Everything you need to get through the first days, comfortably — soft pads, a warm cup of herbal tea and a little something sweet.",
-    image: "/images/products/box-closed.webp",
-    gallery: ["/images/products/box-closed.webp", "/images/products/box-open.webp", `${IB}/sanitary_pads/pads_background.jpeg`],
+    image: "/images/products/basic-box.webp",
+    gallery: ["/images/products/basic-box.webp", `${IB}/sanitary_pads/pads_background.jpeg`],
     contents: [
       { item: "pads", qty: "6 pads" },
       { item: "tea", qty: "2 sachets" },
@@ -135,8 +135,8 @@ export const boxes: Box[] = [
     tagline: "Comfort, care and a little pampering.",
     description:
       "Our most-loved box. Period essentials plus a sheet mask, cosy socks and treats — for the days you deserve a softer kind of care.",
-    image: "/images/products/box-open.webp",
-    gallery: ["/images/products/box-open.webp", "/images/products/box-contents.webp", `${IB}/socks/cute_socks2.jpeg`],
+    image: "/images/products/premium-box.webp",
+    gallery: ["/images/products/premium-box.webp", `${IB}/socks/cute_socks2.jpeg`],
     highlight: "Most loved",
     contents: [
       { item: "pads", qty: "10 pads" },
@@ -158,8 +158,8 @@ export const boxes: Box[] = [
     tagline: "The full ritual. Nothing left out.",
     description:
       "The complete self-care ritual — candlelight, a sheet mask, a plushie to hug and every comfort we could fit. The gift that says ‘I see you’.",
-    image: "/images/products/box-contents.webp",
-    gallery: ["/images/products/box-contents.webp", "/images/products/box-open.webp", `${IB}/candles/scented_candles.jpeg`],
+    image: "/images/products/luxury-box.webp",
+    gallery: ["/images/products/luxury-box.webp", `${IB}/candles/scented_candles.jpeg`],
     highlight: "The perfect gift",
     contents: [
       { item: "pads", qty: "15 pads" },
