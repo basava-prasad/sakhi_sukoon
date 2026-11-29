@@ -251,7 +251,7 @@ export function BoxReveal() {
             ref={(el) => {
               beatRefs.current[i] = el;
             }}
-            className="pointer-events-none invisible absolute inset-x-0 bottom-[13%] px-6 text-center opacity-0 md:inset-x-auto md:bottom-auto md:left-[5%] md:top-1/2 md:max-w-sm md:-translate-y-1/2 md:px-0 md:text-left lg:left-[6%]"
+            className="pointer-events-none invisible absolute inset-x-0 bottom-[13%] px-6 text-center opacity-0 md:inset-x-auto md:bottom-auto md:left-[calc(5%-1.75rem)] md:top-1/2 md:max-w-[27.5rem] md:-translate-y-1/2 md:rounded-3xl md:bg-[#fbeee8]/75 md:px-7 md:py-6 md:text-left md:backdrop-blur-[6px] lg:left-[calc(6%-1.75rem)]"
           >
             <p className="text-[0.68rem] uppercase tracking-[0.35em] text-gold">{b.eyebrow}</p>
             <p className="mt-3 font-display text-3xl leading-tight text-cocoa sm:text-4xl lg:text-5xl">{b.text}</p>

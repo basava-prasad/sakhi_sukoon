@@ -10,22 +10,29 @@ Timeline (30 fps, frames 1-300), scrubbed by scroll on the website:
     1-40    intro: camera glides in towards the closed box
     40-110  reveal: camera orbits, rises over the lid logo
     112-168 opening: lid swings on its hinge, camera leans in
-    150-188 the note card lifts off the tissue
+    150-188 the gift card lifts off the tissue
     166-206 tissue sheets fold back over the walls
-    190-280 products rise in a staggered arc and settle around the box
+    192-276 nine products rise in a staggered arc and settle around the box
     280-300 hero hold: soft float, slow push-in
 
+Products (one object each, modelled from the product photographs in
+references/): gift card, hot-chocolate sachet, stickers, wrapped pads,
+cloud socks, plush bears, hand device, balm tins, satin scrunchies, cookies.
+
 Artwork: all printed surfaces come from textures/ (cut from references/ by
-prepare_textures.py). Product packaging is deliberately unbranded.
+prepare_textures.py); fabric, fur and baked surfaces are procedural. The
+sachet's third-party wordmark is painted out.
 """
 
+import json
 import math
 import random
 from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
+from mathutils import noise as mnoise
 
 TEX = Path(__file__).resolve().parents[2] / "textures"
 FPS = 30
@@ -54,7 +61,8 @@ _mats = {}
 
 
 def material(name, color="#ffffff", rough=0.6, metal=0.0, image=None, sheen=0.0,
-             coat=0.0, spec=0.5, double=False):
+             coat=0.0, spec=0.5, double=False, normal=None, normal_strength=1.0,
+             sheen_rough=0.4, sheen_tint="#ffffff"):
     if name in _mats:
         return _mats[name]
     m = bpy.data.materials.new(name)
@@ -67,7 +75,8 @@ def material(name, color="#ffffff", rough=0.6, metal=0.0, image=None, sheen=0.0,
     p.inputs["Specular IOR Level"].default_value = spec
     if sheen:
         p.inputs["Sheen Weight"].default_value = sheen
-        p.inputs["Sheen Roughness"].default_value = 0.4
+        p.inputs["Sheen Roughness"].default_value = sheen_rough
+        p.inputs["Sheen Tint"].default_value = srgb(sheen_tint)
     if coat:
         p.inputs["Coat Weight"].default_value = coat
         p.inputs["Coat Roughness"].default_value = 0.2
@@ -76,6 +85,14 @@ def material(name, color="#ffffff", rough=0.6, metal=0.0, image=None, sheen=0.0,
         tex.image = bpy.data.images.load(str(TEX / image), check_existing=True)
         tex.interpolation = "Linear"
         nt.links.new(tex.outputs["Color"], p.inputs["Base Color"])
+    if normal:
+        ntex = nt.nodes.new("ShaderNodeTexImage")
+        ntex.image = bpy.data.images.load(str(TEX / normal), check_existing=True)
+        ntex.image.colorspace_settings.name = "Non-Color"
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = normal_strength
+        nt.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], p.inputs["Normal"])
     m.use_backface_culling = not double
     _mats[name] = m
     return m
@@ -425,136 +442,597 @@ def build_crinkle(col):
 
 
 # ---------------------------------------------------------------- products
+#
+# Ten product categories, modelled from the photographs in references/
+# (cookie, cute_socks, cute_stickers, dark_chocolate_sachet_inside_box,
+# gift_card2, pads, plushies, roll_on_wax, scented_candles2, scrunchies).
+# Every product is one object in a "lying in the box" frame: local +Z is the
+# face that looks up out of the box, local +Y is "up" when that face is turned
+# to the camera in the hero composition. Real-world sizes, metres.
 
-def pouch(name, size, mat, col, crimp=0.006):
-    """Soft pillow pack: inflated top/bottom surfaces meeting in a seam, with
-    flat crimped seals at both short ends."""
-    lx, ly, h = size
+def _vnoise(p, scale, seed=0.0):
+    """mathutils value noise in [-1, 1]."""
+    return mnoise.noise(Vector((p[0] * scale + seed, p[1] * scale - seed * 0.7, p[2] * scale + seed * 0.3)))
+
+
+def surface(bm, nu, nv, fn, wrap_u=False, mat=0, uv=None):
+    """Quad grid over (u, v) in [0, 1]^2; fn(u, v) -> Vector. v runs pole to
+    pole (or edge to edge); wrap_u closes the surface around u. uv(u, v) gives
+    texture coordinates (default: u, v). Coincident pole vertices are merged
+    by the caller via weld()."""
+    cols = nu if wrap_u else nu + 1
+    grid = [[bm.verts.new(fn(i / nu, j / nv)) for j in range(nv + 1)] for i in range(cols)]
+    lay = bm.loops.layers.uv.verify()
+    uv = uv or (lambda u, v: (u, v))
+    faces = []
+    for i in range(nu):
+        i2 = (i + 1) % cols
+        for j in range(nv):
+            q = (grid[i][j], grid[i2][j], grid[i2][j + 1], grid[i][j + 1])
+            if len({id(v) for v in q}) < 4:
+                continue
+            try:
+                f = bm.faces.new(q)
+            except ValueError:
+                continue
+            f.material_index = mat
+            for lp, (a, b) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))):
+                lp[lay].uv = uv(a / nu, b / nv)
+            faces.append(f)
+    return faces
+
+
+def weld(bm, dist=1e-6):
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=dist)
+
+
+def ellipsoid(bm, c, rad, mat=0, nu=24, nv=14, bump=None, uvscale=1.0):
+    """Ellipsoid at c with radii rad; bump(p_unit) -> radial scale factor."""
+    def fn(u, v):
+        th, ph = u * 2 * math.pi, v * math.pi
+        d = Vector((math.sin(ph) * math.cos(th), math.sin(ph) * math.sin(th), math.cos(ph)))
+        k = bump(d) if bump else 1.0
+        return Vector((c[0] + d.x * rad[0] * k, c[1] + d.y * rad[1] * k, c[2] + d.z * rad[2] * k))
+    return surface(bm, nu, nv, fn, wrap_u=True, mat=mat, uv=lambda u, v: (u * uvscale, v * uvscale * 0.5))
+
+
+def finish(name, bm, mats, col, smooth=True):
+    """Weld, point every face outwards, recentre the origin on the bounding
+    box, create the object."""
+    weld(bm)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if bm.verts:
+        lo = Vector((min(v.co.x for v in bm.verts), min(v.co.y for v in bm.verts), min(v.co.z for v in bm.verts)))
+        hi = Vector((max(v.co.x for v in bm.verts), max(v.co.y for v in bm.verts), max(v.co.z for v in bm.verts)))
+        c = (lo + hi) / 2
+        for v in bm.verts:
+            v.co -= c
+    return mesh_object(name, bm, mats, col, smooth=smooth)
+
+
+def transform_new(bm, before, mat):
+    """Apply a Matrix to vertices created after `before` (a vertex count)."""
+    bm.verts.ensure_lookup_table()
+    for v in bm.verts[before:]:
+        v.co = mat @ v.co
+
+
+# -- 1. cookies (cookie.jpeg): two pale-gold cookies, uneven rims, few chips
+
+def _cookie(bm, R, H, seed):
+    rnd = random.Random(seed)
+    ph = [rnd.uniform(0, 6.28) for _ in range(4)]
+
+    def rim(th):
+        return 1 + 0.028 * math.sin(3 * th + ph[0]) + 0.018 * math.sin(5 * th + ph[1]) + 0.01 * math.sin(11 * th + ph[2])
+
+    def top_extra(x, y):
+        t = min(1.0, math.hypot(x, y) / R)
+        return H * 0.16 * (1 - t * t) + 0.00045 * _vnoise((x, y, 0), 260, seed) + 0.00035 * _vnoise((x, y, 1), 700, seed)
+
+    def fn(u, v):
+        th, phi = u * 2 * math.pi, v * math.pi
+        s, c = math.sin(phi), math.cos(phi)
+        rr = R * rim(th) * (s ** 0.32)
+        x, y = rr * math.cos(th), rr * math.sin(th)
+        if c >= 0:
+            z = H / 2 * c ** 0.5 + top_extra(x, y) * c ** 0.3
+        else:
+            z = -H / 2 * (-c) ** 0.28
+        return Vector((x, y, z))
+
+    before = set(bm.faces)
+    surface(bm, 72, 22, fn, wrap_u=True, mat=0,
+            uv=lambda u, v: (0.5 + 0.5 * math.sin(v * math.pi) ** 0.32 * math.cos(u * 2 * math.pi),
+                             0.5 + 0.5 * math.sin(v * math.pi) ** 0.32 * math.sin(u * 2 * math.pi)))
+    # Planar UVs from the final shape so the browning follows the rim.
+    lay = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        if f not in before:
+            for lp in f.loops:
+                lp[lay].uv = (0.5 + lp.vert.co.x / (2.15 * R), 0.5 + lp.vert.co.y / (2.15 * R))
+    # Chocolate chips half-sunk into the top (3-4, like the photograph).
+    for k in range(rnd.choice((3, 4))):
+        a, t = rnd.uniform(0, 6.28), rnd.uniform(0.15, 0.62)
+        x, y = R * t * math.cos(a), R * t * math.sin(a)
+        sp = t ** (1 / 0.32)
+        cp = math.sqrt(1 - sp * sp)
+        z = H / 2 * cp ** 0.5 + top_extra(x, y) * cp ** 0.3 - 0.0009
+        sz = rnd.uniform(0.0028, 0.0036)
+        ellipsoid(bm, (x, y, z), (sz, sz * rnd.uniform(0.75, 0.95), sz * 0.62), mat=1, nu=14, nv=8,
+                  bump=lambda d, s=rnd.random() * 9: 1 + 0.16 * _vnoise(d, 2.2, s))
+
+
+def build_cookies(col):
     bm = bmesh.new()
-    nu, nv = 28, 18
-    rows = {}
+    n = len(bm.verts)
+    _cookie(bm, 0.028, 0.0092, 7)
+    transform_new(bm, n, Matrix.Translation((-0.019, 0.003, 0.0)))
+    n = len(bm.verts)
+    _cookie(bm, 0.0275, 0.0090, 19)
+    transform_new(bm, n, Matrix.Translation((0.020, -0.004, 0.0068)) @ Matrix.Rotation(math.radians(12), 4, "Y"))
+    mats = [material("Cookie_Dough", "#d6ad78", rough=0.88, image="cookie.png", normal="cookie_n.png", normal_strength=0.9),
+            material("Chocolate_Chip", "#3b2219", rough=0.4, coat=0.25)]
+    return finish("Product_Cookies", bm, mats, col)
+
+
+# -- 2. socks (cute_socks.jpeg): teal ribbed socks with plush cloud faces
+
+CLOUD = [(-0.0085, -0.001, 0.0062), (-0.0025, 0.0035, 0.0078), (0.0058, 0.0022, 0.0068),
+         (0.0098, -0.0022, 0.0052), (0.0008, -0.0038, 0.006)]
+
+
+def _cloud_radius(th):
+    """Distance from the cloud centre to its outline (union of circles)."""
+    d = Vector((math.cos(th), math.sin(th)))
+    best = 0.004
+    for px, py, r in CLOUD:
+        p = Vector((px, py))
+        b = d.dot(p)
+        disc = r * r - p.length_squared + b * b
+        if disc >= 0:
+            best = max(best, b + math.sqrt(disc))
+    return best
+
+
+def _cloud(bm, c, hz, mat):
+    """One soft plush cloud: lobed outline, inflated like a cushion."""
+    ths = [i / 96 * 2 * math.pi for i in range(97)]
+    rad = [_cloud_radius(t) for t in ths]
+    sm = [(rad[i - 1] + 2 * rad[i] + rad[(i + 1) % 96]) / 4 for i in range(96)]
+
+    def rc(th):
+        f = (th % (2 * math.pi)) / (2 * math.pi) * 96
+        i = int(f) % 96
+        t = f - int(f)
+        return sm[i] * (1 - t) + sm[(i + 1) % 96] * t
+
+    def fn(u, v):
+        th, ph = u * 2 * math.pi, v * math.pi
+        s_, c_ = math.sin(ph), math.cos(ph)
+        rr = rc(th) * s_ ** 0.55
+        z = hz * c_ ** 0.8 if c_ >= 0 else -hz * 0.35 * (-c_) ** 0.6
+        return Vector((c[0] + rr * math.cos(th), c[1] + rr * math.sin(th), c[2] + z))
+    surface(bm, 64, 20, fn, wrap_u=True, mat=mat, uv=lambda u, v: (u * 3, v * 1.5))
+
+    def top(x, y):
+        rho, th = math.hypot(x, y), math.atan2(y, x)
+        s_ = min(1.0, (rho / rc(th))) ** (1 / 0.55)
+        return c[2] + hz * max(0.0, 1 - s_ * s_) ** 0.4
+    return top
+
+
+def _sock(bm, offset_y, offset_x, seed):
+    Ls, half_w, half_t = 0.112, 0.0195, 0.0046
+
+    def widths(s):
+        cap = 1.0
+        if s > 0.86:
+            cap = math.sqrt(max(0.0, 1 - ((s - 0.86) / 0.14) ** 2))
+        elif s < 0.03:
+            cap = math.sqrt(max(0.0, 1 - ((0.03 - s) / 0.03) ** 2))
+        heel = 0.0055 * math.exp(-((s - 0.32) / 0.07) ** 2)
+        cuff = 1.05 if s < 0.12 else 1.0
+        return half_w * cap * cuff, (half_w + heel) * cap * cuff, half_t * cap ** 0.5
+
+    def fn(u, v):
+        s, a = v, u * 2 * math.pi
+        wp, wn, t = widths(s)
+        ca, sa = math.cos(a), math.sin(a)
+        w = wp if ca >= 0 else wn
+        y = math.copysign(abs(ca) ** 0.45, ca) * w
+        z = math.copysign(abs(sa) ** 0.9, sa) * t
+        x = -Ls / 2 + Ls * s
+        y += 0.004 * math.sin(math.pi * s)                    # gentle arch
+        z += 0.00035 * math.sin(s * 38 + a * 2 + seed)        # soft fabric ripples
+        z *= 0.75 if sa < 0 else 1.0                          # flatter underside
+        return Vector((x + offset_x, y + offset_y, z + half_t * 0.75))
+
+    surface(bm, 32, 56, fn, wrap_u=True, mat=0, uv=lambda u, v: (v, u * 1.5))
+    # Plush cloud near the toe, with an embroidered face.
+    cx, cy = offset_x + Ls * 0.24, offset_y + 0.003
+    top = _cloud(bm, (cx, cy, half_t * 1.75 - 0.0006), 0.0048, mat=1)
+    for ex in (-0.0045, 0.0045):
+        ellipsoid(bm, (cx + ex, cy + 0.0024, top(ex, 0.0024) + 0.0001), (0.0007, 0.00105, 0.0004), mat=2, nu=10, nv=6)
+    _arc(bm, (cx, cy - 0.0002, top(0, -0.002) + 0.0002), 0.0023, 0.00033, 205, 335, mat=2)
+
+
+def _arc(bm, c, R, r, a0, a1, mat, n=14, m=6):
+    """Thin embroidered thread along a circular arc in the XY plane."""
+    def fn(u, v):
+        a = math.radians(a0 + (a1 - a0) * v)
+        ph = u * 2 * math.pi
+        d = Vector((math.cos(a), math.sin(a), 0))
+        p = Vector(c) + d * (R + r * math.cos(ph))
+        p.z += r * math.sin(ph) * 0.7
+        return p
+    surface(bm, m, n, fn, wrap_u=True, mat=mat)
+
+
+def build_socks(col):
+    bm = bmesh.new()
+    _sock(bm, 0.0215, -0.004, 1)
+    _sock(bm, -0.0215, 0.004, 2)
+    mats = [material("Knit_Teal", "#1e5f7c", rough=0.92, image="knit.png", normal="knit_n.png", normal_strength=0.8,
+                     sheen=0.6, sheen_rough=0.6, sheen_tint="#9fd0e0"),
+            material("Plush_Cream", "#f1e9dc", rough=0.95, image="fur_cream.png", normal="fur_n.png", normal_strength=0.6,
+                     sheen=1.0, sheen_rough=0.5),
+            material("Embroidery_Black", "#1b1614", rough=0.6)]
+    return finish("Product_Socks", bm, mats, col)
+
+
+# -- 3. stickers (cute_stickers.jpeg): die-cut vinyl stickers, white borders
+
+STICKER_LAYOUT = {  # name: (x, y, size, rotation deg)
+    "girl": (-0.028, 0.012, 0.042, -8),
+    "yes": (0.006, 0.019, 0.036, 6),
+    "sun": (0.032, 0.005, 0.040, -4),
+    "burger": (-0.021, -0.017, 0.032, 10),
+    "bath": (0.012, -0.015, 0.044, -10),
+    "star": (0.036, -0.021, 0.026, 14),
+}
+
+
+def build_stickers(col):
+    data = json.loads((TEX / "stickers.json").read_text())
+    cols, rows = data["cols"], data["rows"]
+    bm = bmesh.new()
+    lay = bm.loops.layers.uv.verify()
+    thick = 0.00035
+    for k, st in enumerate(data["stickers"]):
+        x0, y0, size, rot = STICKER_LAYOUT[st["name"]]
+        cc, rr = st["cell"]
+        scale = size / 0.92
+        z0 = k * 0.0007
+        rm = Matrix.Rotation(math.radians(rot), 3, "Z")
+        ring = [rm @ Vector((ox * scale, oy * scale, 0)) for ox, oy in st["outline"]]
+        # slight curl, like a sticker that is not quite flat
+        top = [bm.verts.new((x0 + p.x, y0 + p.y, z0 + thick + 0.00015 * (p.x / size) ** 2 * 4)) for p in ring]
+        bot = [bm.verts.new((x0 + p.x, y0 + p.y, z0 + 0.00015 * (p.x / size) ** 2 * 4)) for p in ring]
+        ct = bm.verts.new((x0, y0, z0 + thick))
+        cb = bm.verts.new((x0, y0, z0))
+        n = len(ring)
+        for i in range(n):
+            j = (i + 1) % n
+            f = bm.faces.new((ct, top[i], top[j]))
+            f.material_index = 0
+            for lp in f.loops:
+                if lp.vert is ct:
+                    ox, oy = 0.0, 0.0
+                else:
+                    idx = i if lp.vert is top[i] else j
+                    ox, oy = st["outline"][idx]
+                lp[lay].uv = ((cc + 0.5 + ox) / cols, 1 - (rr + 0.5 - oy) / rows)
+            fb = bm.faces.new((cb, bot[j], bot[i]))
+            fb.material_index = 1
+            fs = bm.faces.new((bot[i], bot[j], top[j], top[i]))
+            fs.material_index = 1
+    mats = [material("Sticker_Vinyl", rough=0.28, image="stickers.png", coat=0.6),
+            material("Sticker_Backing", "#f7f5f0", rough=0.6)]
+    return finish("Product_Stickers", bm, mats, col, smooth=False)
+
+
+# -- 4/6. pillow packs: hot-chocolate sachet and wrapped pads
+
+def pillow(bm, lx, ly, h, seal_x, seal_y, mat=0, wrinkle=0.0, creases=(), seed=0, nu=36, nv=36):
+    """Heat-sealed pouch: puffy body, flat crimped seals (seal widths per
+    axis, 0 = folded edge). Top and bottom share their outline."""
+    verts = {}
+
+    def height(x, y, side):
+        dx, dy = lx / 2 - abs(x), ly / 2 - abs(y)
+        in_seal = (seal_x and dx < seal_x) or (seal_y and dy < seal_y)
+        if in_seal:
+            if seal_y and dy < seal_y:
+                return side * 0.00028 + 0.00022 * math.sin(y * 1400)
+            return side * 0.00028 + 0.00022 * math.sin(x * 1400)
+        rx = (dx - seal_x) / (min(lx, ly) * 0.22)
+        ry = (dy - seal_y) / (min(lx, ly) * 0.22)
+        f = min(1.0, max(0.0, rx)) ** 0.5 * min(1.0, max(0.0, ry)) ** 0.5
+        z = side * h / 2 * f
+        z += side * wrinkle * f * (math.sin(x * 140 + y * 60 + seed) * 0.6 + _vnoise((x, y, side), 90, seed))
+        for cy_ in creases:
+            z -= side * 0.0007 * f * math.exp(-((y - cy_) / 0.0018) ** 2)
+        return z
+
     for side in (1, -1):
         for i in range(nu + 1):
             for j in range(nv + 1):
-                u, v = i / nu * 2 - 1, j / nv * 2 - 1
-                x, y = u * lx / 2, v * ly / 2
-                seal = lx / 2 - crimp
-                fx = max(0.0, 1 - (max(0.0, abs(x) - 0) / seal) ** 6) if abs(x) < seal else 0.0
-                fy = max(0.0, 1 - abs(v) ** 5)
-                z = side * h / 2 * (fx * fy) ** 0.45
-                if abs(x) >= seal:  # crimp ridges
-                    z = side * 0.0004 + 0.00035 * math.sin(y * 900)
-                if i in (0, nu) or j in (0, nv):
-                    z = 0.00035 * math.sin(y * 900) if abs(x) >= seal else 0.0
-                key = (i, j) if (i in (0, nu) or j in (0, nv)) else (side, i, j)
-                if key not in rows:
-                    rows[key] = bm.verts.new((x, y, z))
+                x, y = (i / nu - 0.5) * lx, (j / nv - 0.5) * ly
+                edge = i in (0, nu) or j in (0, nv)
+                key = (i, j) if edge else (side, i, j)
+                if key not in verts:
+                    verts[key] = bm.verts.new((x, y, 0.0 if edge else height(x, y, side)))
+    lay = bm.loops.layers.uv.verify()
     for side in (1, -1):
         for i in range(nu):
             for j in range(nv):
-                def g(a, b):
-                    return rows.get((a, b)) or rows[(side, a, b)]
-                q = [g(i, j), g(i + 1, j), g(i + 1, j + 1), g(i, j + 1)]
+                g = lambda a, b: verts.get((a, b)) or verts[(side, a, b)]  # noqa: E731
+                idx = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
                 if side < 0:
-                    q = q[::-1]
-                bm.faces.new(q)
-    box_uv(bm, (lx, ly, h))
-    return mesh_object(name, bm, [mat], col, smooth=True)
+                    idx = idx[::-1]
+                f = bm.faces.new([g(a, b) for a, b in idx])
+                f.material_index = mat
+                for lp, (a, b) in zip(f.loops, idx):
+                    lp[lay].uv = (a / nu if side > 0 else 1 - a / nu, b / nv)
+
+
+def build_sachet(col):
+    bm = bmesh.new()
+    pillow(bm, 0.090, 0.092, 0.0065, seal_x=0.0, seal_y=0.0062, wrinkle=0.00018, seed=4, nu=40, nv=40)
+    mat = material("Sachet_Print", rough=0.32, image="sachet.png", coat=0.35, spec=0.6)
+    return finish("Product_Sachet", bm, [mat], col)
+
+
+def build_pads(col):
+    bm = bmesh.new()
+    for k, (x, y, z, rz) in enumerate(((-0.006, -0.004, 0.0, -4), (0.010, 0.006, 0.0066, 9))):
+        n = len(bm.verts)
+        pillow(bm, 0.064, 0.092, 0.0068, seal_x=0.0035, seal_y=0.0045, wrinkle=0.00012,
+               creases=(-0.016, 0.017), seed=k * 5)
+        transform_new(bm, n, Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(rz), 4, "Z"))
+    mat = material("Pad_Wrapper", rough=0.55, image="pad_wrap.png", sheen=0.3, sheen_rough=0.3)
+    return finish("Product_Pads", bm, [mat], col)
+
+
+# -- 5. gift card (gift_card2.jpeg): striped card, watercolour heart
+
+def build_gift_card(col):
+    bm = bmesh.new()
+    rounded_box(bm, (0.12, 0.08, 0.0007))
+    bm.normal_update()
+    box_uv(bm, (0.12, 0.08, 0.0007))
+    for f in bm.faces:
+        f.material_index = 0 if f.normal.z > 0.5 else 1
+    mats = [material("GiftCard_Print", rough=0.72, image="gift_card.png"),
+            material("Card_Stock", "#fbfaf6", rough=0.8)]
+    obj = mesh_object("Product_GiftCard", bm, mats, col)
+    bevel(obj, 0.0002, segments=1)
+    return obj
+
+
+# -- 7. plush toys (plushies.jpeg): round fluffy bears, brown / blue / cream
+
+def _ball_z(x, y, R, sy=0.95, sz=0.82):
+    q = 1 - (x / R) ** 2 - (y / (R * sy)) ** 2
+    return R * sz * math.sqrt(max(0.0, q))
+
+
+def _bear(bm, c, R, mat, seed):
+    cx, cy = c
+    fluffy = lambda d, s=seed: 1 + 0.035 * _vnoise(d, 3.5, s) + 0.012 * _vnoise(d, 11, s + 1)  # noqa: E731
+    ellipsoid(bm, (cx, cy, 0), (R, R * 0.95, R * 0.82), mat=mat, nu=48, nv=28, bump=fluffy, uvscale=3)
+    for sx in (-1, 1):  # ears
+        ellipsoid(bm, (cx + sx * 0.66 * R, cy + 0.66 * R, 0.1 * R), (0.25 * R, 0.21 * R, 0.13 * R),
+                  mat=mat, nu=18, nv=10, bump=fluffy, uvscale=1)
+        ellipsoid(bm, (cx + sx * 0.46 * R, cy - 0.78 * R, 0.25 * R), (0.2 * R, 0.16 * R, 0.14 * R),
+                  mat=mat, nu=16, nv=10, bump=fluffy, uvscale=1)  # feet peeking out
+    mz = _ball_z(0, -0.2 * R, R) - 0.12 * R
+    ellipsoid(bm, (cx, cy - 0.2 * R, mz), (0.34 * R, 0.27 * R, 0.2 * R), mat=mat, nu=24, nv=12, bump=fluffy, uvscale=1)
+    nz = mz + 0.2 * R * 0.92
+    ellipsoid(bm, (cx, cy - 0.12 * R, nz), (0.1 * R, 0.075 * R, 0.05 * R), mat=3, nu=14, nv=8)
+    for sx in (-1, 1):
+        ex, ey = sx * 0.33 * R, 0.14 * R
+        ellipsoid(bm, (cx + ex, cy + ey, _ball_z(ex, ey, R) - 0.01 * R), (0.06 * R, 0.065 * R, 0.035 * R),
+                  mat=3, nu=12, nv=8)
+    _arc(bm, (cx, cy - 0.27 * R, nz - 0.006 * R), 0.075 * R, 0.012 * R, 205, 335, mat=3)
+
+
+def build_plushies(col):
+    bm = bmesh.new()
+    R = 0.0195
+    _bear(bm, (-0.0275, 0.010), R, 0, 3)
+    _bear(bm, (0.0275, 0.012), R, 1, 4)
+    _bear(bm, (0.0005, -0.0165), R * 0.96, 2, 5)
+    fur = dict(rough=0.95, normal="fur_n.png", normal_strength=0.9, sheen=1.0, sheen_rough=0.55)
+    mats = [material("Plush_Brown", "#7a4e38", image="fur_brown.png", sheen_tint="#d8b39a", **fur),
+            material("Plush_Blue", "#7b9cc0", image="fur_blue.png", sheen_tint="#d3e3f5", **fur),
+            material("Plush_Cream", "#f1e9dc", image="fur_cream.png", **fur),
+            material("Embroidery_Black", "#1b1614", rough=0.6)]
+    return finish("Product_Plushies", bm, mats, col)
+
+
+# -- 8. hand device (roll_on_wax.jpeg shows a white handpiece with a grey
+#       collar, dark nozzle and a yellow label): modelled as photographed
+
+def _prism(bm, x0, x1, a, b, n, cap, mat, nu=48, nv=40, taper=1.0):
+    """Superellipse cross-section (half sizes a, b, exponent n) swept along X
+    with rounded ends of length `cap`."""
+    def fn(u, v):
+        x = x0 + (x1 - x0) * v
+        d = min(x - x0, x1 - x)
+        k = math.sqrt(max(0.0, 1 - ((cap - d) / cap) ** 2)) if d < cap else 1.0
+        k *= taper + (1 - taper) * v
+        th = u * 2 * math.pi
+        c, s = math.cos(th), math.sin(th)
+        y = a * k * math.copysign(abs(c) ** (2 / n), c)
+        z = b * k * math.copysign(abs(s) ** (2 / n), s)
+        return Vector((x, y, z))
+    surface(bm, nv, nu, lambda u, v: fn(u, v), wrap_u=True, mat=mat)
+
+
+def build_device(col):
+    bm = bmesh.new()
+    a, b, n = 0.021, 0.0118, 4.2
+    _prism(bm, -0.050, 0.026, a, b, n, 0.010, mat=0, taper=0.86)     # white handle, wider at the head
+    _prism(bm, 0.024, 0.041, a * 0.97, b * 0.97, 5.0, 0.0025, mat=1)  # grey collar
+    _prism(bm, 0.039, 0.045, a * 0.78, b * 0.7, 4.0, 0.003, mat=2)    # dark treatment window
+    ellipsoid(bm, (0.0325, 0.0, b * 0.97 - 0.0002), (0.0042, 0.0019, 0.0006), mat=4, nu=20, nv=8)  # oval button
+    for sy in (-1, 1):  # two small holes below the label
+        ellipsoid(bm, (0.014, sy * 0.008, b - 0.0002), (0.0011, 0.0011, 0.0003), mat=2, nu=12, nv=6)
+    # dark nozzle on the side of the collar, with a domed tip
+    n0 = len(bm.verts)
+    cylinder(bm, 0.0056, 0.0085, 0.0, mat=2, segs=28)
+    ellipsoid(bm, (0, 0, 0.0085), (0.0056, 0.0056, 0.0022), mat=2, nu=28, nv=8)
+    transform_new(bm, n0, Matrix.Translation((0.031, a * 0.9, -0.002)) @ Matrix.Rotation(math.radians(-90), 4, "X"))
+    # yellow label following the handle's top curvature
+    lx0, lx1, ly = -0.031, -0.005, 0.0094
+    lay = bm.loops.layers.uv.verify()
+    nx, ny = 12, 8
+    grid = {}
+    for i in range(nx + 1):
+        for j in range(ny + 1):
+            x, y = lx0 + (lx1 - lx0) * i / nx, -ly + 2 * ly * j / ny
+            kt = 0.86 + 0.14 * (x + 0.050) / 0.076
+            z = b * kt * max(0.0, 1 - abs(y / (a * kt)) ** n) ** (1 / n) + 0.00025
+            grid[i, j] = bm.verts.new((x, y, z))
+    for i in range(nx):
+        for j in range(ny):
+            f = bm.faces.new((grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1]))
+            f.material_index = 3
+            for lp, (p, q) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))):
+                lp[lay].uv = (1 - q / ny, p / nx)
+    mats = [material("Plastic_White", "#efeee9", rough=0.38, coat=0.2),
+            material("Metal_Satin", "#b8b9b6", rough=0.32, metal=0.85),
+            material("Plastic_Black", "#141416", rough=0.25, coat=0.4),
+            material("Device_Label", rough=0.45, image="device_label.png"),
+            material("Metal_Bright", "#d9dad6", rough=0.2, metal=0.9)]
+    return finish("Product_Device", bm, mats, col)
+
+
+# -- 9. wax / balm tins (scented_candles2.jpeg): aluminium screw-top tins
+
+def lathe(bm, profile, mat=0, segs=72, ripple=None):
+    """Revolve [(r, z), ...] around Z. ripple(theta, z) -> radial offset."""
+    def fn(u, v):
+        th = u * 2 * math.pi
+        t = v * (len(profile) - 1)
+        i = min(int(t), len(profile) - 2)
+        f = t - i
+        r = profile[i][0] * (1 - f) + profile[i + 1][0] * f
+        z = profile[i][1] * (1 - f) + profile[i + 1][1] * f
+        if ripple:
+            r += ripple(th, z)
+        return Vector((r * math.cos(th), r * math.sin(th), z))
+    return surface(bm, segs, (len(profile) - 1) * 2, fn, wrap_u=True, mat=mat)
+
+
+def _tin_cup(bm, wax_mat, R=0.0215):
+    thread = lambda th, z: 0.00022 * max(0.0, math.sin((z - 0.0085) / 0.0012 * math.pi)) if 0.0085 < z < 0.0118 else 0.0  # noqa: E731
+    lathe(bm, [(0.0, 0.0), (R - 0.0015, 0.0), (R, 0.0012), (R, 0.0120), (R - 0.0003, 0.0126),
+               (R - 0.0008, 0.0124), (R - 0.0008, 0.0098)], mat=0, ripple=thread)
+    lathe(bm, [(R - 0.0008, 0.0098), (R - 0.0035, 0.0101), (0.0, 0.0103)], mat=wax_mat, segs=72)
+
+
+def _tin_lid(bm, R=0.0222, h=0.0088):
+    knurl = lambda th, z: 0.00028 * (1 if math.sin(th * 120) > 0 else -1) * 0.5 if 0.0015 < z < h - 0.0015 else 0.0  # noqa: E731
+    lathe(bm, [(R - 0.0006, 0.0), (R, 0.0006), (R + 0.0002, 0.0015), (R + 0.0002, h - 0.0015), (R, h - 0.0005),
+               (R - 0.0012, h), (0.0172, h), (0.0168, h + 0.0004), (0.0, h + 0.0004)],
+          mat=0, segs=120, ripple=knurl)
+    # lid underside, so an inverted lid reads as a shallow dish
+    lathe(bm, [(R - 0.0006, 0.0), (R - 0.0008, h - 0.0006), (0.0, h - 0.0006)], mat=0, segs=120)
+
+
+def build_tins(col):
+    bm = bmesh.new()
+    # Closed tin: cup with its lid screwed on.
+    n = len(bm.verts)
+    _tin_cup(bm, 2)
+    n2 = len(bm.verts)
+    _tin_lid(bm)
+    transform_new(bm, n2, Matrix.Translation((0, 0, 0.0108)))
+    transform_new(bm, n, Matrix.Translation((-0.0235, 0.0, 0.0)))
+    # Open tin resting tilted on its upturned lid, showing the rose wax.
+    n = len(bm.verts)
+    _tin_lid(bm)
+    transform_new(bm, n, Matrix.Translation((0.0235, 0.0, 0.0094)) @ Matrix.Rotation(math.pi, 4, "X"))
+    n = len(bm.verts)
+    _tin_cup(bm, 1)
+    transform_new(bm, n, Matrix.Translation((0.0235, -0.002, 0.0068)) @ Matrix.Rotation(math.radians(-14), 4, "X"))
+    mats = [material("Aluminium", "#d5d6d4", rough=0.27, metal=1.0),
+            material("Wax_Rose", "#c95a70", rough=0.3, coat=0.35, spec=0.7, sheen=0.4, sheen_tint="#ffd6de"),
+            material("Wax_Gold", "#b98a4e", rough=0.35, coat=0.3)]
+    return finish("Product_Tins", bm, mats, col)
+
+
+# -- 10. satin scrunchies (scrunchies.jpeg): gathered satin rings
+
+def _scrunchie(bm, c, R, r, seed, mat, tilt):
+    """Gathered satin: soft puffs between crease lines that spiral a little
+    around the tube, plus a few large lumps so no two scrunchies match."""
+    rnd = random.Random(seed)
+    N = rnd.choice((9, 10, 11))
+    ph = [rnd.uniform(0, 6.28) for _ in range(6)]
+
+    def fn(u, v):
+        th, a = u * 2 * math.pi, v * 2 * math.pi
+        tw = th + 0.06 * math.sin(3 * th + ph[0]) + 0.04 * math.sin(5 * th + ph[1])
+        fold = abs(math.sin(0.5 * N * tw + 0.45 * a + 0.8 * math.sin(a + ph[2])))  # creases at 0
+        lump = _vnoise((math.cos(th), math.sin(th), seed), 1.3, ph[3])
+        rr = r * (0.9 + 0.16 * fold ** 0.6 + 0.12 * lump
+                  + 0.04 * _vnoise((math.cos(th) * 3, math.sin(th) * 3, a), 1.0, ph[4]))
+        rr *= 1 + 0.12 * math.cos(a)                                     # fuller outside
+        ring = R + rr * math.cos(a)
+        z = rr * math.sin(a) * 0.74
+        return Vector((ring * math.cos(th), ring * math.sin(th), z))
+
+    n0 = len(bm.verts)
+    surface(bm, 150, 26, fn, wrap_u=True, mat=mat)
+    # the tube closes around `a`: weld() joins v = 0 and v = 1
+    transform_new(bm, n0, Matrix.Translation((c[0], c[1], c[2])) @ Matrix.Rotation(math.radians(tilt), 4, "X"))
+
+
+def build_scrunchies(col):
+    bm = bmesh.new()
+    _scrunchie(bm, (-0.019, 0.010, 0.0), 0.0195, 0.0135, 1, 0, 0)
+    _scrunchie(bm, (0.019, 0.012, 0.0095), 0.0195, 0.0135, 2, 1, 7)
+    _scrunchie(bm, (0.0, -0.014, 0.0175), 0.0195, 0.0135, 3, 2, -6)
+    satin = dict(rough=0.26, spec=0.85, sheen=0.55, sheen_rough=0.25, coat=0.15)
+    mats = [material("Satin_Rose", "#c48c80", sheen_tint="#ffe4dc", **satin),
+            material("Satin_Champagne", "#e3c4a8", sheen_tint="#fff3e6", **satin),
+            material("Satin_Taupe", "#8a6b5e", sheen_tint="#e2c8bc", **satin)]
+    return finish("Product_Scrunchies", bm, mats, col)
 
 
 def build_products(col):
-    gold = material("Foil_RoseGold", "#c08a74", rough=0.28, metal=1.0)
-    champ = material("Metal_Champagne", "#dcc29a", rough=0.25, metal=1.0)
-    P = {}
-
-    P["Product_Pads"] = pouch("Product_Pads", (0.12, 0.08, 0.03),
-                              material("Pack_Pads", rough=0.45, image="pack_pads.png", sheen=0.3, coat=0.3), col)
-    P["Product_SheetMask"] = pouch("Product_SheetMask", (0.11, 0.075, 0.006),
-                                   material("Pack_Mask", rough=0.3, image="pack_mask.png", metal=0.2, coat=0.5), col, crimp=0.005)
-
-    bm = bmesh.new()
-    rounded_box(bm, (0.15, 0.072, 0.012))
-    box_uv(bm, (0.15, 0.072, 0.012))
-    P["Product_Chocolate"] = mesh_object("Product_Chocolate", bm, [material("Pack_Chocolate", rough=0.4, image="pack_choc.png", coat=0.4)], col)
-    bevel(P["Product_Chocolate"], 0.0015)
-
-    bm = bmesh.new()
-    rounded_box(bm, (0.095, 0.065, 0.04))
-    box_uv(bm, (0.095, 0.065, 0.04))
-    P["Product_Tea"] = mesh_object("Product_Tea", bm, [material("Pack_Tea", rough=0.55, image="pack_tea.png")], col)
-    bevel(P["Product_Tea"], 0.0012)
-
-    # Ceramic candle vessel with champagne-gold lid.
-    bm = bmesh.new()
-    cylinder(bm, 0.034, 0.042, -0.026, mat=0)
-    cylinder(bm, 0.0348, 0.010, 0.016, mat=1)
-    cyl_uv(bm)
-    P["Product_Candle"] = mesh_object("Product_Candle", bm, [material("Ceramic_Blush", "#f1d8cf", rough=0.35, coat=0.6), champ], col)
-    bevel(P["Product_Candle"], 0.0018, segments=3, angle=40)
-
-    # Cookie tin.
-    bm = bmesh.new()
-    cylinder(bm, 0.030, 0.022, -0.015, mat=0)
-    cylinder(bm, 0.0308, 0.008, 0.007, mat=1)
-    cyl_uv(bm)
-    P["Product_Cookies"] = mesh_object("Product_Cookies", bm, [material("Tin_Cream", "#f6ebdd", rough=0.3, metal=0.3, coat=0.5), gold], col)
-    bevel(P["Product_Cookies"], 0.0015, segments=3, angle=40)
-
-    # Roll-on wax: cream body, rose-gold cap, lying along X.
-    bm = bmesh.new()
-    cylinder(bm, 0.015, 0.072, -0.051, mat=0, axis="X")
-    cylinder(bm, 0.0156, 0.030, 0.021, mat=1, axis="X")
-    cyl_uv(bm)
-    P["Product_RollOn"] = mesh_object("Product_RollOn", bm, [material("Bottle_Cream", "#f8eee4", rough=0.25, coat=0.6), gold], col)
-    bevel(P["Product_RollOn"], 0.002, segments=3, angle=40)
-
-    # Satin scrunchie: ruffled torus.
-    bm = bmesh.new()
-    R, r, nu, nv = 0.035, 0.014, 96, 16
-    verts = []
-    for i in range(nu):
-        th = 2 * math.pi * i / nu
-        rr = r * (1 + 0.2 * math.sin(th * 15))
-        for j in range(nv):
-            ph = 2 * math.pi * j / nv
-            x = (R + rr * math.cos(ph)) * math.cos(th)
-            y = (R + rr * math.cos(ph)) * math.sin(th)
-            z = rr * 0.72 * math.sin(ph)
-            verts.append(bm.verts.new((x, y, z)))
-    for i in range(nu):
-        for j in range(nv):
-            a = verts[i * nv + j]
-            b = verts[((i + 1) % nu) * nv + j]
-            c = verts[((i + 1) % nu) * nv + (j + 1) % nv]
-            d = verts[i * nv + (j + 1) % nv]
-            bm.faces.new((a, b, c, d))
-    P["Product_Scrunchie"] = mesh_object("Product_Scrunchie", bm, [material("Satin_Rose", "#d9a39a", rough=0.3, sheen=0.8, spec=0.7)], col, smooth=True)
-
-    # Note card with the original logo, sitting on the tissue.
-    bm = bmesh.new()
-    rounded_box(bm, (0.12, 0.085, 0.0012))
-    box_uv(bm, (0.12, 0.085, 0.0012))
-    P["Product_NoteCard"] = mesh_object("Product_NoteCard", bm, [material("Card_Front", rough=0.7, image="card_front.png")], col)
-    return P
+    return {o.name: o for o in (
+        build_gift_card(col), build_sachet(col), build_stickers(col), build_pads(col),
+        build_cookies(col), build_socks(col), build_plushies(col), build_device(col),
+        build_tins(col), build_scrunchies(col),
+    )}
 
 
-# Interior layout (centre x, y, z) and final floating composition.
-# Final rotations face the hero camera (front, ~15 degrees above).
+# In-box layout: centre x, y and the z the product rests on (its bottom), plus
+# a turn about Z; then the hero composition (centre, rotation in degrees) on
+# an arc around the open box. Interior is about 30 x 22 cm.
 PLAN = {
-    #                    in-box position         rz     final position          final rotation (deg)
-    "Product_NoteCard":  ((0.000, -0.010, 0.0742), -6, (0.000, 0.000, 0.405), (78, 0, 0)),
-    "Product_Chocolate": ((-0.072, 0.071, 0.024), 0, (-0.300, -0.010, 0.300), (74, 10, 14)),
-    "Product_Tea":       ((0.093, 0.075, 0.036), 0, (0.300, -0.010, 0.300), (70, -6, -14)),
-    "Product_RollOn":    ((0.022, 0.060, 0.033), 90, (0.165, -0.020, 0.385), (8, -18, -12)),
-    "Product_Pads":      ((-0.088, -0.005, 0.047), 2, (-0.290, -0.070, 0.050), (68, 4, 18)),
-    "Product_SheetMask": ((-0.080, -0.073, 0.0285), -3, (-0.165, -0.020, 0.385), (76, -8, 8)),
-    "Product_Candle":    ((0.010, -0.040, 0.032), 0, (-0.345, -0.060, 0.170), (26, 0, 0)),
-    "Product_Scrunchie": ((0.100, -0.010, 0.032), 0, (0.345, -0.060, 0.175), (60, 12, -6)),
-    "Product_Cookies":   ((0.066, -0.080, 0.029), 0, (0.290, -0.070, 0.055), (30, 0, 0)),
+    #                     in box (x, y, bottom)   rz    hero position              hero rotation
+    "Product_GiftCard":   ((0.000, -0.010, 0.0742), -6, (-0.085, -0.000, 0.409), (76, 0, 4)),
+    "Product_Stickers":   ((-0.100, 0.046, 0.0322), -6, (0.085, -0.000, 0.409), (76, 0, -6)),
+    # left of the box: things packed on the left and in the middle front
+    "Product_Sachet":     ((-0.101, 0.060, 0.0245), 3, (-0.236, -0.020, 0.364), (74, 6, 12)),
+    "Product_Pads":       ((-0.100, -0.056, 0.0235), -2, (-0.332, -0.040, 0.285), (70, 4, 16)),
+    "Product_Socks":      ((0.002, -0.060, 0.0235), 90, (-0.352, -0.060, 0.190), (66, 0, 8)),
+    "Product_Tins":       ((0.000, 0.030, 0.0235), 0, (-0.291, -0.080, 0.100), (38, 0, 10)),
+    # right of the box: things packed on the right and middle back
+    "Product_Device":     ((0.000, 0.082, 0.0235), 0, (0.236, -0.020, 0.364), (52, -8, -16)),
+    "Product_Scrunchies": ((0.099, -0.010, 0.0235), 8, (0.332, -0.040, 0.285), (60, -6, -12)),
+    "Product_Plushies":   ((0.099, 0.077, 0.0235), 0, (0.352, -0.060, 0.190), (62, 0, -10)),
+    "Product_Cookies":    ((0.099, -0.085, 0.0235), 0, (0.291, -0.080, 0.100), (56, 0, -8)),
 }
-# Rise order: top of the pile first, alternating left/right.
-RISE = ["Product_Scrunchie", "Product_Chocolate", "Product_Tea", "Product_SheetMask",
-        "Product_RollOn", "Product_Pads", "Product_Candle", "Product_Cookies"]
+# Rise order: top of the pile first, alternating sides of the arc.
+RISE = ["Product_Stickers", "Product_Pads", "Product_Scrunchies", "Product_Sachet", "Product_Plushies",
+        "Product_Socks", "Product_Device", "Product_Tins", "Product_Cookies"]
 
 
 # --------------------------------------------------------------- animation
@@ -568,24 +1046,31 @@ def key(obj, frame, loc=None, rot=None):
         obj.keyframe_insert("rotation_euler", frame=frame)
 
 
-def animate_products(P):
-    for name, (start, rz, final, frot) in PLAN.items():
-        obj = P[name]
-        obj.location = start
-        obj.rotation_euler = (0, 0, math.radians(rz))
+def _in_box(obj, plan):
+    (x, y, bottom), rz = plan[0], plan[1]
+    if obj.name == "Product_GiftCard":
+        return (x, y, bottom)
+    return (x, y, bottom + obj.dimensions.z / 2)
 
-    card = P["Product_NoteCard"]
-    s, _, f, fr = PLAN["Product_NoteCard"][0], 0, PLAN["Product_NoteCard"][2], PLAN["Product_NoteCard"][3]
-    rz = PLAN["Product_NoteCard"][1]
+
+def animate_products(P):
+    bpy.context.view_layer.update()
+    starts = {name: _in_box(P[name], PLAN[name]) for name in PLAN}
+    for name, (_, rz, final, frot) in PLAN.items():
+        P[name].location = starts[name]
+        P[name].rotation_euler = (0, 0, math.radians(rz))
+
+    card = P["Product_GiftCard"]
+    s, rz, f, fr = starts["Product_GiftCard"], PLAN["Product_GiftCard"][1], PLAN["Product_GiftCard"][2], PLAN["Product_GiftCard"][3]
     key(card, 150, s, (0, 0, rz))
     key(card, 168, (0.0, -0.03, 0.21), (40, 0, rz * 0.4))
     key(card, 190, f, fr)
     key(card, END, (f[0], f[1], f[2] + 0.004), fr)
 
-    first, stagger, dur = 192, 6, 42
+    first, stagger, dur = 192, 5, 42
     for k, name in enumerate(RISE):
         obj = P[name]
-        start, rz, final, frot = PLAN[name]
+        start, (_, rz, final, frot) = starts[name], PLAN[name]
         t0 = first + k * stagger
         t1 = t0 + dur
         # Rise straight out of the box first, then arc out to the final spot.

@@ -68,8 +68,9 @@ are interchangeable for rendering and export.
 python -I blender-assets\scripts\prepare_textures.py
 # 2. Build the model + 300-frame animation
 & $run save_blend.py --builder sakhi_box --name sakhi_box --overwrite
-# 3. Check product clearances, render previews
+# 3. Check product clearances, render previews (one per product + key frames)
 & $run check_animation.py --source sakhi_box
+& $run render_products.py --source sakhi_box --overwrite
 & $run render_frames.py --source sakhi_box --frames 1 110 185 300 --overwrite
 # 4. Export the WEB collection (camera rig + one merged clip) and publish it
 & $run export_web_glb.py --source sakhi_box --overwrite
@@ -78,5 +79,13 @@ Copy-Item blender-assets\models\sakhi_box.glb public\models\sakhi-box.glb
 
 The website (`src/components/three/BoxReveal.tsx`) scrubs the clip by scroll and
 reads the `CamRig_Eye` / `CamRig_Target` nodes for the camera. Keep those names,
-and the `Tissue_Paper` material name, if the builder changes. Product packaging
-is intentionally unbranded until real product artwork is supplied.
+and the `Tissue_Paper` material name, if the builder changes.
+
+Products are modelled from the photographs in `references/` (cookie, cute_socks,
+cute_stickers, dark_chocolate_sachet_inside_box, gift_card2, pads, plushies,
+roll_on_wax, scented_candles2, scrunchies). Printed surfaces (card, sachet, pad
+wrapper, stickers, device label) are cut from those photos by
+`prepare_textures.py`; the sachet's third-party wordmark is painted out. After
+changing a photo, re-run steps 1-4 and copy the stills:
+`renders/sakhi_box_f001.png` -> `public/images/box-reveal/poster.webp`,
+`renders/sakhi_box_f300.png` -> `hero.webp`.

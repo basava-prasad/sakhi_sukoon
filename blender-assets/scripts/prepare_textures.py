@@ -166,24 +166,216 @@ def card_front():
     im.convert("RGB").save(OUT / "card_front.png")
 
 
-def packaging(name, base, band, line, band_frac=0.36, vertical=False):
-    """Unbranded packaging: base colour, soft band and two foil hairlines.
-    No lettering or marks: there is no supplied product artwork."""
-    S = 512
-    im = Image.new("RGB", (S, S), hexrgb(base))
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(im)
-    lo, hi = int(S * (0.5 - band_frac / 2)), int(S * (0.5 + band_frac / 2))
-    if vertical:
-        d.rectangle((lo, 0, hi, S), fill=hexrgb(band))
-        for x in (lo - 10, hi + 8):
-            d.rectangle((x, 0, x + 2, S), fill=hexrgb(line))
+# ------------------------------------------------------------ product art
+# Printed surfaces are cut from the product photographs in references/.
+# Fabric, fur and baked surfaces are procedural (colour sampled by eye from
+# the same photographs); nothing is lettered by hand.
+
+def _ref(name):
+    return Image.open(REF / name).convert("RGB")
+
+
+def gift_card():
+    """The striped 'You're the best' card, rectified from the top-down photo.
+    Flowers cover two corners; the stripes run straight across, so those
+    areas are refilled from clean columns of the same rows."""
+    W, H = 1500, 1000
+    card = _ref("gift_card2.jpeg").transform(
+        (W, H), Image.QUAD, (72, 313, 140, 975, 1035, 972, 1058, 313), Image.BICUBIC)
+    a = arr(card)
+
+    def refill(x0, x1, y0, src_x0):
+        w = x1 - x0
+        a[y0:, x0:x1] = a[y0:, src_x0:src_x0 + w]
+    refill(0, 135, 360, 140)          # left flower
+    refill(1210, W, 640, 1080)        # bottom-right flower
+    refill(1330, W, 0, 1200)          # right edge, any petal shadow
+    img(a).save(OUT / "gift_card.png")
+
+
+def sachet():
+    """Hot-chocolate sachet front. The third-party wordmark is painted out
+    (rows interpolated from the plain purple either side); the sachet's own
+    cup illustration, crimp bands and colours are kept."""
+    a = arr(_ref("dark_chocolate_sachet_inside_box.jpeg").crop((62, 68, 990, 1012)))
+    h, w, _ = a.shape
+    # Wordmark box (crop coordinates), interpolated row by row.
+    x0, x1, y0, y1 = 88, 550, 58, 300
+    t = np.linspace(0, 1, x1 - x0)[None, :, None]
+    left = a[y0:y1, x0 - 6:x0].mean(axis=1, keepdims=True)
+    right = a[y0:y1, x1:x1 + 6].mean(axis=1, keepdims=True)
+    fill = left * (1 - t) + right * t
+    fill += np.random.default_rng(3).normal(0, 1.2, fill.shape)
+    m = np.ones((y1 - y0, x1 - x0, 1))
+    feather = 10
+    xs, ys = np.arange(x1 - x0)[None, :], np.arange(y1 - y0)[:, None]
+    ramp = np.clip(np.minimum(np.minimum(xs, x1 - x0 - 1 - xs), np.minimum(ys, y1 - y0 - 1 - ys)) / feather, 0, 1)
+    m *= ramp[..., None]
+    a[y0:y1, x0:x1] = a[y0:y1, x0:x1] * (1 - m) + fill * m
+    # The body is narrower than the seals: extend purple over the white margins.
+    lum = a.mean(axis=2)
+    for y in range(h):
+        purple = np.where(lum[y] < 200)[0]
+        if purple.size:
+            l, r = purple[0], purple[-1]
+            a[y, :l] = a[y, l + 2]
+            a[y, r + 1:] = a[y, r - 2]
+    img(a).resize((1024, 1040), Image.LANCZOS).save(OUT / "sachet.png")
+
+
+def pad_wrap():
+    """Individually wrapped pad, pale pink floral print. The photo's soft
+    shading is removed (high-pass) so only the printed florals remain; the
+    wrapper's folds and seals come from the geometry."""
+    im = _ref("pads.jpeg").rotate(-3, Image.BICUBIC, center=(272, 500)).crop((190, 362, 366, 640))
+    a = arr(im)
+    shade = arr(im.filter(ImageFilter.GaussianBlur(18)))
+    white = np.array([250, 246, 244], np.float32)
+    detail = a - shade                      # print lines (negative = pinker/darker)
+    a = white + detail * 2.2
+    img(a).resize((512, 809), Image.LANCZOS).save(OUT / "pad_wrap.png")
+
+
+def device_label():
+    _ref("roll_on_wax.jpeg").crop((378, 130, 502, 304)).resize((256, 360), Image.LANCZOS).save(OUT / "device_label.png")
+
+
+STICKERS = [
+    # name, crop box in cute_stickers.jpeg, outline style
+    ("girl", (268, 318, 468, 472), "blob"),
+    ("yes", (368, 195, 522, 302), "blob"),
+    ("sun", (640, 165, 826, 330), "blob"),
+    ("burger", (640, 368, 798, 498), "round"),
+    ("bath", (578, 500, 808, 606), "rect"),
+    ("star", (392, 540, 470, 612), "star"),
+]
+
+
+def _sticker_radius(style, theta, ax, ay, seed):
+    """Outline radius (cell units) at angle theta for an ellipse-like die cut."""
+    c, s = np.cos(theta), np.sin(theta)
+    if style == "rect":
+        n = 5.0
+        r = (np.abs(c / ax) ** n + np.abs(s / ay) ** n) ** (-1 / n)
     else:
-        d.rectangle((0, lo, S, hi), fill=hexrgb(band))
-        for y in (lo - 10, hi + 8):
-            d.rectangle((0, y, S, y + 2), fill=hexrgb(line))
-    im = im.filter(ImageFilter.GaussianBlur(0.6))
-    im.save(OUT / f"pack_{name}.png")
+        r = 1 / np.sqrt((c / ax) ** 2 + (s / ay) ** 2)
+    if style == "star":
+        r = r * (0.72 + 0.28 * np.cos(5 * (theta - np.pi / 2))) ** 0.8
+    elif style == "blob":
+        rng = np.random.default_rng(seed)
+        for k, amp in ((3, 0.035), (5, 0.025), (7, 0.015)):
+            r = r * (1 + amp * np.sin(k * theta + rng.uniform(0, 6.28)))
+    return r
+
+
+def stickers():
+    """Die-cut stickers: art cut from the sticker photo inside a white border.
+    Writes an atlas (3 x 2 cells) and the outlines the builder extrudes."""
+    import json
+    from PIL import ImageDraw
+    cell, cols = 512, 3
+    atlas = Image.new("RGB", (cell * cols, cell * 2), (251, 250, 247))
+    src = _ref("cute_stickers.jpeg")
+    meta = []
+    theta = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+    for i, (name, box, style) in enumerate(STICKERS):
+        cx0, cy0 = (i % cols) * cell, (i // cols) * cell
+        bw, bh = box[2] - box[0], box[3] - box[1]
+        k = max(bw, bh)
+        ax, ay = 0.46 * bw / k, 0.46 * bh / k
+        outer = _sticker_radius(style, theta, ax, ay, i)
+        border = 0.035
+        inner = outer - border
+        # Art fills the inner outline.
+        art = src.crop(box).resize((int(cell * 2 * ax), int(cell * 2 * ay)), Image.LANCZOS)
+        mask = Image.new("L", art.size, 0)
+        pts = [(art.width / 2 + np.cos(t) * r * cell, art.height / 2 - np.sin(t) * r * cell)
+               for t, r in zip(theta, inner)]
+        ImageDraw.Draw(mask).polygon(pts, fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(1.2))
+        atlas.paste(art, (cx0 + cell // 2 - art.width // 2, cy0 + cell // 2 - art.height // 2), mask)
+        meta.append({
+            "name": name,
+            "cell": [i % cols, i // cols],
+            "outline": [[float(np.cos(t) * r), float(np.sin(t) * r)] for t, r in zip(theta, outer)],
+        })
+    atlas.save(OUT / "stickers.png")
+    (OUT / "stickers.json").write_text(json.dumps({"cols": cols, "rows": 2, "stickers": meta}))
+
+
+def _noise(size, cells, seed, octaves=4):
+    """Tileable-ish value noise in [0, 1] (bicubic-upsampled random grids)."""
+    rng = np.random.default_rng(seed)
+    acc = np.zeros((size, size), np.float32)
+    amp, total = 1.0, 0.0
+    for o in range(octaves):
+        n = cells * 2 ** o
+        g = rng.random((n, n)).astype(np.float32)
+        g = np.tile(g, (3, 3))
+        up = Image.fromarray(g).resize((size * 3, size * 3), Image.BICUBIC)
+        acc += amp * np.asarray(up)[size:2 * size, size:2 * size]
+        total += amp
+        amp *= 0.5
+    acc /= total
+    return (acc - acc.min()) / (acc.max() - acc.min() + 1e-6)
+
+
+def _normal_map(height, strength, name):
+    gy, gx = np.gradient(height.astype(np.float32))
+    n = np.dstack([-gx * strength, gy * strength, np.ones_like(height)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).save(OUT / name)
+
+
+def knit():
+    """Ribbed cotton knit for the socks: ribs run along the sock (u),
+    small knit loops across them; a toe seam near u = 0.9."""
+    S = 512
+    u = np.linspace(0, 1, S, endpoint=False)[None, :]
+    v = np.linspace(0, 1, S, endpoint=False)[:, None]
+    ribs = 0.5 + 0.5 * np.cos(2 * np.pi * v * 24)
+    loops = np.abs(np.sin(np.pi * (u * 96 + 0.5 * np.sin(2 * np.pi * v * 48))))
+    seam = np.exp(-((u - 0.905) / 0.004) ** 2)
+    h = 0.75 * ribs + 0.25 * loops * ribs - 0.6 * seam + 0.08 * _noise(S, 16, 5)
+    _normal_map(h, 7.0, "knit_n.png")
+    base = np.array(hexrgb("#1e5f7c"), np.float32)
+    shade = 0.86 + 0.14 * ribs + 0.05 * (_noise(S, 8, 6) - 0.5)
+    img(base[None, None, :] * shade[..., None]).save(OUT / "knit.png")
+
+
+def fur():
+    """Short curly plush: a shared normal map and one colour map per toy."""
+    S = 512
+    h = 0.6 * _noise(S, 48, 11, 3) + 0.4 * _noise(S, 96, 12, 2)
+    curls = np.sin(h * 26) * 0.5 + 0.5
+    _normal_map(0.5 * h + 0.5 * curls, 9.0, "fur_n.png")
+    for name, hexc, seed in (("brown", "#7a4e38", 21), ("blue", "#7b9cc0", 22), ("cream", "#f6f0e6", 23)):
+        tint = 0.9 + 0.14 * _noise(S, 24, seed, 3) * (0.6 + 0.4 * curls)
+        img(np.array(hexrgb(hexc), np.float32)[None, None, :] * tint[..., None]).save(OUT / f"fur_{name}.png")
+
+
+def cookie():
+    """Baked surface: pale gold centre browning towards the rim, fine crackle
+    and sugar speckle. Mapped top-down (planar) onto each cookie."""
+    S = 1024
+    y, x = np.mgrid[0:S, 0:S] / (S - 1) * 2 - 1
+    r = np.sqrt(x ** 2 + y ** 2)
+    n1 = _noise(S, 12, 31)
+    n2 = _noise(S, 40, 32, 3)
+    crack = np.clip(1 - np.abs(n1 - 0.5) / 0.010, 0, 1) * (r < 0.92) * _noise(S, 6, 35)
+    centre, rim = np.array(hexrgb("#d9b27c"), np.float32), np.array(hexrgb("#ad7340"), np.float32)
+    t = np.clip((r - 0.45) / 0.5, 0, 1) ** 1.6
+    col = centre * (1 - t[..., None]) + rim * t[..., None]
+    col *= (0.93 + 0.12 * n2)[..., None]
+    col *= (1 - 0.10 * crack)[..., None]
+    grain = _noise(S, 220, 36, 1)
+    col *= (0.95 + 0.09 * grain)[..., None]
+    speck = (_noise(S, 160, 33, 1) > 0.86) * 0.12
+    col *= (1 - speck)[..., None]
+    img(col).save(OUT / "cookie.png")
+    h = 0.5 * n2 - 0.35 * crack + 0.45 * grain + 0.3 * _noise(S, 120, 34, 2)
+    h = np.asarray(Image.fromarray(h.astype(np.float32)).resize((512, 512), Image.BILINEAR))
+    _normal_map(h, 2.5, "cookie_n.png")
 
 
 if __name__ == "__main__":
@@ -194,8 +386,12 @@ if __name__ == "__main__":
     logo_alpha()
     lid_inner()
     card_front()
-    packaging("pads", "#f1cfc8", "#fbf3ec", "#c08a74")
-    packaging("mask", "#e5dbee", "#f8f2f6", "#b79bc4")
-    packaging("tea", "#d3dcc8", "#f7f1e6", "#b89a6e", vertical=True)
-    packaging("choc", "#9a6863", "#e9d5b0", "#c9a77a", band_frac=0.42, vertical=True)
+    gift_card()
+    sachet()
+    pad_wrap()
+    device_label()
+    stickers()
+    knit()
+    fur()
+    cookie()
     print("textures written to", OUT)
