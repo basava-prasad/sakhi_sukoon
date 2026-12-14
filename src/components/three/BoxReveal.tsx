@@ -23,6 +23,8 @@ const BEATS: { from: number; to: number; eyebrow: string; text: ReactNode }[] = 
   { from: 0.16, to: 0.35, eyebrow: "Blush & rose gold", text: "Soft-touch blush, finished in foil." },
   { from: 0.37, to: 0.53, eyebrow: "The unboxing", text: "Lift the lid, slowly." },
   { from: 0.55, to: 0.67, eyebrow: "Inside", text: "Every little thing, chosen with care." },
+  // Final frame: stays on screen beside the open box (to: 1 = no fade-out).
+  { from: 0.84, to: 1, eyebrow: siteConfig.name, text: <>A little Sukoon, <em className="block">just for you.</em></> },
 ];
 
 type Status = "idle" | "loading" | "ready" | "fallback";
@@ -170,7 +172,9 @@ export function BoxReveal() {
           } else {
             gsap.set(el, { autoAlpha: 1 });
           }
-          tl.to(el, { autoAlpha: 0, y: -24, duration: fade, ease: "power2.in" }, b.to - fade);
+          if (b.to < 1) {
+            tl.to(el, { autoAlpha: 0, y: -24, duration: fade, ease: "power2.in" }, b.to - fade);
+          }
         });
         if (cueRef.current) {
           tl.to(cueRef.current, { autoAlpha: 0, duration: 0.03 }, 0.01);
@@ -251,7 +255,7 @@ export function BoxReveal() {
             ref={(el) => {
               beatRefs.current[i] = el;
             }}
-            className="pointer-events-none invisible absolute inset-x-0 bottom-[13%] px-6 text-center opacity-0 md:inset-x-auto md:bottom-auto md:left-[calc(5%-1.75rem)] md:top-1/2 md:max-w-[27.5rem] md:-translate-y-1/2 md:rounded-3xl md:bg-[#fbeee8]/75 md:px-7 md:py-6 md:text-left md:backdrop-blur-[6px] lg:left-[calc(6%-1.75rem)]"
+            className={`${b.to < 1 ? "bottom-[13%]" : "bottom-[17%]"} pointer-events-none invisible absolute inset-x-0 px-6 text-center opacity-0 md:inset-x-auto md:bottom-auto md:left-[calc(5%-1.75rem)] md:top-1/2 md:max-w-[27.5rem] md:-translate-y-1/2 md:rounded-3xl md:bg-[#fbeee8]/75 md:px-7 md:py-6 md:text-left md:backdrop-blur-[6px] lg:left-[calc(6%-1.75rem)]`}
           >
             <p className="text-[0.68rem] uppercase tracking-[0.35em] text-gold">{b.eyebrow}</p>
             <p className="mt-3 font-display text-3xl leading-tight text-cocoa sm:text-4xl lg:text-5xl">{b.text}</p>

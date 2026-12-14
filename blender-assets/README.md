@@ -89,3 +89,21 @@ wrapper, stickers, device label) are cut from those photos by
 changing a photo, re-run steps 1-4 and copy the stills:
 `renders/sakhi_box_f001.png` -> `public/images/box-reveal/poster.webp`,
 `renders/sakhi_box_f300.png` -> `hero.webp`.
+
+## Realism pass (`sakhi_box_realistic`)
+
+A look-only layer on top of `sakhi_box`: materials, studio lights and render
+settings. Geometry, names, hierarchy, camera path and keyframes are untouched.
+
+```powershell
+python -I blender-assets\scripts\prepare_realism_textures.py   # textures\realism
+& $run enhance_realism.py --source sakhi_box --name sakhi_box_realistic --overwrite
+& $run export_web_glb.py --source sakhi_box_realistic --overwrite
+```
+
+- Re-run it after rebuilding `sakhi_box`; the builder knows nothing about it.
+- Renders use Cycles and the Khronos PBR Neutral view (the site's tone mapping).
+- The satin materials hold an empty `glTF Material Output` group. It keeps a
+  Blender-only glow out of the GLB; after exporting, no material may contain
+  `emissiveFactor`.
+- Originals from before the pass: `backups/2026-12-15_before-realism`.
