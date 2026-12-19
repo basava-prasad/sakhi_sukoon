@@ -23,6 +23,125 @@ function distanceFor(p: number, fit: { distanceScale: number; aspect: number }) 
 /** Never open the vertical FOV beyond this; dolly back instead (portrait screens). */
 const MAX_V_FOV = THREE.MathUtils.degToRad(44);
 
+/**
+ * Portrait (phone) framing: instead of keeping the widescreen composition's
+ * width, the camera fits the actual box + cards at every point of the
+ * animation. Content is kept inside this NDC window — the bottom of the screen
+ * stays free for the captions and the CTA.
+ */
+const PORTRAIT_MAX_ASPECT = 1;
+const PORTRAIT_V_FOV = THREE.MathUtils.degToRad(40);
+const FIT_X = 0.94;
+const FIT_Y_TOP = 0.9;
+const FIT_Y_BOTTOM = -0.32;
+const FIT_SAMPLES = 120;
+
+type PortraitFit = { scale: Float32Array; panX: Float32Array; panY: Float32Array };
+
+/** Sample the animation and work out, for each sample, the dolly scale and pan that fit the content. */
+function computePortraitFit(
+  root: THREE.Object3D,
+  mixer: THREE.AnimationMixer,
+  duration: number,
+  eye: THREE.Object3D,
+  target: THREE.Object3D,
+  aspect: number
+): PortraitFit {
+  const tanV = Math.tan(PORTRAIT_V_FOV / 2);
+  const tanH = tanV * aspect;
+  const n = FIT_SAMPLES + 1;
+  const raw = { scale: new Float32Array(n), panX: new Float32Array(n), panY: new Float32Array(n) };
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  const box = new THREE.Box3();
+  const tmp = new THREE.Box3();
+  const corner = new THREE.Vector3();
+  const back = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const pts: { x: number; y: number; z: number }[] = [];
+
+  for (let i = 0; i < n; i++) {
+    mixer.setTime((i / FIT_SAMPLES) * Math.max(0, duration - 1e-4));
+    root.updateMatrixWorld(true);
+    box.makeEmpty();
+    for (const m of meshes) {
+      let visible = true;
+      for (let o: THREE.Object3D | null = m; o; o = o.parent) if (!o.visible) visible = false;
+      if (!visible) continue;
+      // The tissue is faint and may spill past the screen edges; framing the
+      // box and cards is what matters.
+      if (m.name.startsWith("Tissue")) continue;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      tmp.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+      box.union(tmp);
+    }
+    // Camera basis for this sample (camera looks from eye towards target).
+    back.copy(eye.position).sub(target.position);
+    const L = back.length();
+    back.normalize();
+    right.crossVectors(THREE.Object3D.DEFAULT_UP, back).normalize();
+    up.crossVectors(back, right);
+    pts.length = 0;
+    for (let k = 0; k < 8; k++) {
+      corner.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
+      corner.sub(target.position);
+      pts.push({ x: corner.dot(right), y: corner.dot(up), z: corner.dot(back) });
+    }
+    // Smallest dolly scale s for which some pan (px, py) keeps every corner in the window.
+    const feasible = (s: number) => {
+      let xLo = -Infinity, xHi = Infinity, yLo = -Infinity, yHi = Infinity;
+      for (const p of pts) {
+        const depth = L * s - p.z;
+        if (depth <= 0.01) return null;
+        xLo = Math.max(xLo, p.x - FIT_X * depth * tanH);
+        xHi = Math.min(xHi, p.x + FIT_X * depth * tanH);
+        yLo = Math.max(yLo, p.y - FIT_Y_TOP * depth * tanV);
+        yHi = Math.min(yHi, p.y - FIT_Y_BOTTOM * depth * tanV);
+      }
+      return xLo <= xHi && yLo <= yHi ? { px: (xLo + xHi) / 2, py: (yLo + yHi) / 2 } : null;
+    };
+    let lo = 0.05, hi = 1;
+    while (!feasible(hi) && hi < 64) hi *= 2;
+    for (let it = 0; it < 30; it++) {
+      const mid = (lo + hi) / 2;
+      if (feasible(mid)) hi = mid;
+      else lo = mid;
+    }
+    const pan = feasible(hi) ?? { px: 0, py: 0 };
+    raw.scale[i] = hi;
+    raw.panX[i] = pan.px;
+    raw.panY[i] = pan.py;
+  }
+  mixer.setTime(0);
+
+  // Smooth so the camera glides instead of breathing with every card: the
+  // scale takes the max over a window (never crops), pans are averaged.
+  const W = 6;
+  const out = { scale: new Float32Array(n), panX: new Float32Array(n), panY: new Float32Array(n) };
+  for (let i = 0; i < n; i++) {
+    let s = 0, px = 0, py = 0, c = 0;
+    for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) {
+      s = Math.max(s, raw.scale[j]);
+      px += raw.panX[j];
+      py += raw.panY[j];
+      c++;
+    }
+    out.scale[i] = s;
+    out.panX[i] = px / c;
+    out.panY[i] = py / c;
+  }
+  return out;
+}
+
+function sampleFit(arr: Float32Array, p: number) {
+  const f = p * (arr.length - 1);
+  const i = Math.min(arr.length - 2, Math.floor(f));
+  return arr[i] + (arr[i + 1] - arr[i]) * (f - i);
+}
+
 export type RevealBridge = {
   /** Scroll progress 0–1, written by GSAP. */
   progress: number;
@@ -185,9 +304,19 @@ function Scene({ gltf, bridge, lowPower, onFirstFrame }: Props) {
 
   // Fit the Blender framing to any aspect ratio.
   const fit = useRef({ distanceScale: 1, aspect: 1 });
+  const portrait = useRef<PortraitFit | null>(null);
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const aspect = size.width / Math.max(1, size.height);
+    if (aspect < PORTRAIT_MAX_ASPECT && rig.eye && rig.target) {
+      portrait.current = computePortraitFit(gltf.scene, rig.mixer, rig.duration, rig.eye, rig.target, aspect);
+      cam.fov = THREE.MathUtils.radToDeg(PORTRAIT_V_FOV);
+      cam.aspect = aspect;
+      cam.updateProjectionMatrix();
+      invalidate();
+      return;
+    }
+    portrait.current = null;
     // Keep the composition's width on narrow screens, slightly tighter on phones.
     const hFov = aspect < 0.8 ? H_FOV * 1.02 : H_FOV;
     const neededV = 2 * Math.atan(Math.tan(hFov / 2) / aspect);
@@ -198,11 +327,13 @@ function Scene({ gltf, bridge, lowPower, onFirstFrame }: Props) {
     cam.aspect = aspect;
     cam.updateProjectionMatrix();
     invalidate();
-  }, [camera, size, invalidate]);
+  }, [camera, size, invalidate, gltf, rig]);
 
   // The render loop: one evaluation per requested frame.
   const tmpEye = useMemo(() => new THREE.Vector3(), []);
   const tmpTarget = useMemo(() => new THREE.Vector3(), []);
+  const tmpRight = useMemo(() => new THREE.Vector3(), []);
+  const tmpUp = useMemo(() => new THREE.Vector3(), []);
   // Runs for every rendered frame (demand mode: only after invalidate()).
   useFrame(() => {
     const p = THREE.MathUtils.clamp(bridge.current.progress, 0, 1);
@@ -210,7 +341,17 @@ function Scene({ gltf, bridge, lowPower, onFirstFrame }: Props) {
     if (rig.eye && rig.target) {
       tmpEye.copy(rig.eye.position);
       tmpTarget.copy(rig.target.position);
-      camera.position.copy(tmpTarget).addScaledVector(tmpEye.sub(tmpTarget), distanceFor(p, fit.current));
+      const pf = portrait.current;
+      if (pf) {
+        // Pan target (and camera with it) in the camera plane, then dolly to fit.
+        tmpEye.sub(tmpTarget);
+        tmpRight.crossVectors(THREE.Object3D.DEFAULT_UP, tmpEye).normalize();
+        tmpUp.crossVectors(tmpEye, tmpRight).normalize();
+        tmpTarget.addScaledVector(tmpRight, sampleFit(pf.panX, p)).addScaledVector(tmpUp, sampleFit(pf.panY, p));
+        camera.position.copy(tmpTarget).addScaledVector(tmpEye, sampleFit(pf.scale, p));
+      } else {
+        camera.position.copy(tmpTarget).addScaledVector(tmpEye.sub(tmpTarget), distanceFor(p, fit.current));
+      }
       camera.lookAt(tmpTarget);
     }
     if (!firstFrame.current) {
