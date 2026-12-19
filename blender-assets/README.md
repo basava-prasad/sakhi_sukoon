@@ -107,3 +107,43 @@ python -I blender-assets\scripts\prepare_realism_textures.py   # textures\realis
   Blender-only glow out of the GLB; after exporting, no material may contain
   `emissiveFactor`.
 - Originals from before the pass: `backups/2026-12-15_before-realism`.
+
+## Encouragement cards (`sakhi_box_cards`)
+
+A layer on top of `sakhi_box_realistic`: twelve printed cards rise out of the box
+and open into a three-tier fan. Box, lid, tissue, camera path, lights, render
+settings and existing keyframes are untouched; the `Product_*` objects and the
+`Crinkle_Bed` shreds move to the hidden `PRODUCTS_ARCHIVE` collection, so the box
+interior is clean.
+
+```powershell
+python -I blender-assets\scripts\prepare_card_textures.py      # textures\cards (~3 min)
+& $run cards.py --overwrite --check                             # models\sakhi_box_cards.blend
+& $run render_frames.py --source sakhi_box_cards --frames 230 260 300 --overwrite
+& $run render_animation.py --source sakhi_box_cards --start 1 --end 300   # renders\sakhi_box_cards_frames
+& $run render_animation.py --source sakhi_box_cards --encode              # renders\sakhi_box_cards.mp4
+```
+
+- Messages, tiers, paper tones and motifs are the `CARDS` table in
+  `prepare_card_textures.py`; it writes `textures\cards\cards.json`, which
+  `cards.py` reads. The fan layout and timing are `TIERS` and the timeline
+  constants at the top of `cards.py`; `SCATTER_*` sets how far each card is
+  nudged off the neat fan (change `SCATTER_SEED` for a different arrangement).
+- Type is the site's own Cormorant Garamond and Jost, vendored in `fonts\`
+  (SIL Open Font License). The logo is `textures\logo_alpha.png`, unchanged.
+- All cards share one tilt and turn only in their own plane, so they are
+  parallel sheets and cannot pass through one another; `--check` also tests
+  them against the box, lid and tissue every second frame. Run it after any
+  layout change.
+- Timeline: stack visible as the tissue opens (~200), stands up 192-222,
+  fans out 222-291 (front tier first, tall back tier last), hold to 300.
+- Publish to the website (originals in `backups/2026-12-19_before-cards`):
+
+  ```powershell
+  & $run export_web_glb.py --source sakhi_box_cards --overwrite
+  Copy-Item blender-assets\models\sakhi_box_cards.glb public\models\sakhi-box.glb
+  ```
+
+  `hero.webp` is `render_frames.py --source sakhi_box_cards --name sakhi_box_cards_hero
+  --frames 300 --samples 64` (`renders\sakhi_box_cards_hero_f300.png`);
+  `poster.webp` (closed box) is unchanged.

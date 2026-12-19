@@ -1,0 +1,170 @@
+[
+ {
+  "id": 1,
+  "tier": "middle",
+  "tone": "blush",
+  "motif": "laurel",
+  "message": "You are stronger than you know.",
+  "size": [
+   0.105,
+   0.15
+  ],
+  "font_px": 109.1,
+  "lines": 3,
+  "paper": "#f8e1da"
+ },
+ {
+  "id": 2,
+  "tier": "front",
+  "tone": "lavender",
+  "motif": "moon",
+  "message": "Rest is productive too.",
+  "size": [
+   0.1,
+   0.13
+  ],
+  "font_px": 115.9,
+  "lines": 3,
+  "paper": "#efe6ee"
+ },
+ {
+  "id": 3,
+  "tier": "middle",
+  "tone": "cream",
+  "motif": "blossoms",
+  "message": "Be gentle with yourself today.",
+  "size": [
+   0.105,
+   0.15
+  ],
+  "font_px": 123.2,
+  "lines": 2,
+  "paper": "#fbf3e8"
+ },
+ {
+  "id": 4,
+  "tier": "middle",
+  "tone": "peach",
+  "motif": "eucalyptus",
+  "message": "You deserve comfort and care.",
+  "size": [
+   0.105,
+   0.15
+  ],
+  "font_px": 109.1,
+  "lines": 3,
+  "paper": "#fae5d6"
+ },
+ {
+  "id": 5,
+  "tier": "back",
+  "tone": "sage",
+  "motif": "eucalyptus",
+  "message": "Your body deserves kindness.",
+  "size": [
+   0.105,
+   0.2
+  ],
+  "font_px": 135.0,
+  "lines": 3,
+  "paper": "#e9eee2"
+ },
+ {
+  "id": 6,
+  "tier": "front",
+  "tone": "blush",
+  "motif": "lavender",
+  "message": "It\u2019s okay to slow down.",
+  "size": [
+   0.1,
+   0.13
+  ],
+  "font_px": 135.0,
+  "lines": 2,
+  "paper": "#f8e1da"
+ },
+ {
+  "id": 7,
+  "tier": "back",
+  "tone": "rose",
+  "motif": "peony",
+  "message": "You are beautiful, even on your hardest days.",
+  "size": [
+   0.105,
+   0.2
+  ],
+  "font_px": 105.8,
+  "lines": 4,
+  "paper": "#ebc7bf"
+ },
+ {
+  "id": 8,
+  "tier": "middle",
+  "tone": "cream",
+  "motif": "breath",
+  "message": "Take a breath. You\u2019ve got this.",
+  "size": [
+   0.105,
+   0.15
+  ],
+  "font_px": 109.1,
+  "lines": 2,
+  "paper": "#fbf3e8"
+ },
+ {
+  "id": 9,
+  "tier": "back",
+  "tone": "peach",
+  "motif": "shine",
+  "message": "A little discomfort cannot dim your shine.",
+  "size": [
+   0.105,
+   0.2
+  ],
+  "font_px": 105.8,
+  "lines": 4,
+  "paper": "#fae5d6"
+ },
+ {
+  "id": 10,
+  "tier": "back",
+  "tone": "blush",
+  "motif": "hearts",
+  "message": "You deserve all the love in the world.",
+  "size": [
+   0.105,
+   0.2
+  ],
+  "font_px": 135.0,
+  "lines": 3,
+  "paper": "#f8e1da"
+ },
+ {
+  "id": 11,
+  "tier": "back",
+  "tone": "lavender",
+  "motif": "branch",
+  "message": "Listen to your body. It knows what it needs.",
+  "size": [
+   0.105,
+   0.2
+  ],
+  "font_px": 105.8,
+  "lines": 4,
+  "paper": "#efe6ee"
+ },
+ {
+  "id": 12,
+  "tier": "front",
+  "tone": "cream",
+  "motif": "sukoon",
+  "message": "Sending you a little Sukoon.",
+  "size": [
+   0.1,
+   0.13
+  ],
+  "font_px": 115.9,
+  "lines": 3,
+  "paper": "#fbf3e8"
+ }
+]

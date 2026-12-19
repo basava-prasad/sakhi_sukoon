@@ -18,3 +18,7 @@ node_modules/
 .DS_Store
 *.tsbuildinfo
 npm-debug.log*
+blender-assets/renders/sakhi_box_cards_frames/
+blender-assets/renders/sakhi_box_cards.mp4
+blender-assets/renders/sakhi_box_cards_f*.png
+blender-assets/renders/sakhi_box_cards_hero_f300.png
