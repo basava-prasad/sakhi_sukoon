@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { MediaSplit, SplitStack, splitRhythm } from "@/components/layout/MediaSplit";
 import { PageHero } from "@/components/layout/PageHero";
 import { Reveal } from "@/components/animations/Reveal";
 import { BuildBoxForm } from "@/components/forms/BuildBoxForm";
@@ -10,10 +11,10 @@ export const metadata: Metadata = {
   description: "Gift a Sakhi Sukoon care box with a personal note, order in bulk, or join the Build Your Own Box waitlist.",
 };
 
-const occasions = [
-  { t: "For her, on those days", d: "A sister, a best friend, a partner — let her know she's not alone.", img: "/images/lifestyle/roses-bouquet.webp" },
-  { t: "Birthdays & milestones", d: "A softer kind of gift: comfort, treats and a heartfelt note.", img: "/images/lifestyle/lilies-peony.webp" },
-  { t: "Teams & celebrations", d: "Women's Day, festive hampers, onboarding — we'll customise boxes in bulk.", img: "/images/lifestyle/babys-breath-jar.webp" },
+const occasions: { t: string; d: string; img: string; alt: string; position?: string }[] = [
+  { t: "For her, on those days", d: "A sister, a best friend, a partner — let her know she's not alone.", img: "/images/lifestyle/friends.webp", alt: "Two friends laughing with their arms around each other", position: "50% 6%" },
+  { t: "Birthdays & milestones", d: "A softer kind of gift: comfort, treats and a heartfelt note.", img: "/images/lifestyle/gold-gift.webp", alt: "A gold gift box tied with pink ribbon" },
+  { t: "Teams & celebrations", d: "Women's Day, festive hampers, onboarding — we'll customise boxes in bulk.", img: "/images/lifestyle/festive-gifting.webp", alt: "Two women in festive dress holding gifts" },
 ];
 
 export default function GiftingPage() {
@@ -26,21 +27,25 @@ export default function GiftingPage() {
       />
 
       <section aria-label="Gifting occasions" className="bg-ivory pb-24">
-        <div className="mx-auto grid max-w-7xl gap-6 px-4 sm:px-8 md:grid-cols-3">
+        <SplitStack>
           {occasions.map((o, i) => (
-            <Reveal key={o.t} delay={i * 120}>
-              <article className="group overflow-hidden rounded-[2rem] bg-shell/60">
-                <div className="relative aspect-[4/3] overflow-hidden">
-                  <Image src={o.img} alt="" fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
-                </div>
-                <div className="p-7">
-                  <h2 className="font-display text-3xl text-cocoa">{o.t}</h2>
-                  <p className="mt-2 text-sm leading-relaxed text-cocoa/70">{o.d}</p>
-                </div>
-              </article>
-            </Reveal>
+            <MediaSplit key={o.t} media={{ type: "image", src: o.img, alt: o.alt, position: o.position }} {...splitRhythm(i)}>
+              <h2 className="font-display text-4xl leading-tight text-cocoa sm:text-5xl">{o.t}</h2>
+              <p className="mt-4 max-w-md text-base leading-relaxed text-cocoa/75">{o.d}</p>
+            </MediaSplit>
           ))}
-        </div>
+          <MediaSplit
+            media={{ type: "video", name: "rose", label: "A pink rose with drops of water on its petals" }}
+            {...splitRhythm(occasions.length)}
+          >
+            <h2 className="font-display text-4xl leading-tight text-cocoa sm:text-5xl">
+              Flowers fade. <em className="text-rose-deep">Feeling cared for doesn&apos;t.</em>
+            </h2>
+            <p className="mt-5 max-w-md text-base leading-relaxed text-cocoa/75">
+              Every box is gift-ready, with a note card inside. Pick a box, enter her address on the delivery app, and let it do the talking.
+            </p>
+          </MediaSplit>
+        </SplitStack>
       </section>
 
       <section id="build-your-box" aria-labelledby="byob" className="scroll-mt-20 bg-gradient-to-b from-lilac/70 to-blush/40 py-24 sm:py-32">
@@ -55,10 +60,10 @@ export default function GiftingPage() {
               you&apos;ll be first to know when it opens.
             </p>
             <div className="relative mt-10 hidden aspect-[4/3] max-w-md overflow-hidden rounded-[2rem] lg:block">
-              <Image src="/images/products/box-contents.webp" alt="An open Sakhi Sukoon box full of goodies" fill sizes="30vw" className="object-cover" />
+              <Image src="/images/lifestyle/treat-basket.webp" alt="A pink basket filled with little self-care treats" fill sizes="30vw" className="object-cover" />
             </div>
           </Reveal>
-          <Reveal delay={120} className="rounded-[2.5rem] bg-ivory/85 p-6 shadow-[0_40px_80px_-50px_rgba(90,54,52,0.5)] backdrop-blur sm:p-10">
+          <Reveal delay={120} className="rounded-[2.5rem] bg-ivory/85 p-6 shadow-[0_40px_80px_-50px_rgba(22,21,43,0.5)] backdrop-blur sm:p-10">
             <BuildBoxForm />
           </Reveal>
         </div>

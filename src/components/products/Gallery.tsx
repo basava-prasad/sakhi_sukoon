@@ -7,7 +7,7 @@ export function Gallery({ images, alt }: { images: string[]; alt: string }) {
   const [active, setActive] = useState(0);
   return (
     <div>
-      <div className="relative aspect-square overflow-hidden rounded-[2.5rem] bg-shell shadow-[0_40px_80px_-40px_rgba(90,54,52,0.5)]">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-[2.5rem] bg-shell shadow-[0_40px_80px_-40px_rgba(22,21,43,0.5)]">
         {images.map((src, i) => (
           <Image
             key={src}

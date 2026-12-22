@@ -1,72 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Reveal } from "@/components/animations/Reveal";
-import { BoxCard } from "@/components/products/BoxCard";
 import { CityNotifyForm } from "@/components/forms/CityNotifyForm";
-import { boxes } from "@/config/catalog";
+import { faqs } from "@/config/faqs";
 import { siteConfig } from "@/config/site";
 import { createPublicClient } from "@/lib/supabase/public";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getApprovedReviews } from "@/services/review.service";
 
 const eyebrow = "text-[0.7rem] uppercase tracking-[0.35em] text-gold";
-
-export function WeGetIt() {
-  return (
-    <section aria-labelledby="get-it" className="bg-gradient-to-b from-[#f0d9cc] via-lilac/60 to-ivory py-28 sm:py-36">
-      <div className="mx-auto grid max-w-7xl items-center gap-14 px-4 sm:px-8 lg:grid-cols-2">
-        <Reveal>
-          <p className={eyebrow}>We get it</p>
-          <h2 id="get-it" className="mt-5 font-display text-5xl leading-[1.05] text-cocoa sm:text-6xl">
-            Cramps. Mood swings. <em className="text-rose-deep">The whole mood.</em>
-          </h2>
-          <p className="mt-6 max-w-lg text-base leading-relaxed text-cocoa/75">
-            Some days you just want to curl up and be looked after. Sakhi Sukoon boxes bring together
-            the essentials and the little comforts — so she can rest, recharge and feel a little more like herself.
-          </p>
-          <p className="mt-6 font-display text-2xl italic text-rose-deep">From one sakhi to another.</p>
-        </Reveal>
-        <div className="grid grid-cols-2 gap-4">
-          {[
-            { src: "/images/inside_box/mood/bad_mood.jpeg", alt: "A woman curled up on the sofa, hugging her knees" },
-            { src: "/images/inside_box/mood/irritated.jpeg", alt: "A woman lying in bed holding her stomach" },
-          ].map((img, i) => (
-            <Reveal key={img.src} delay={i * 150} className={i === 1 ? "mt-16" : ""}>
-              <div className="relative aspect-[3/4] overflow-hidden rounded-[2rem] shadow-[0_40px_80px_-40px_rgba(90,54,52,0.5)]">
-                <Image src={img.src} alt={img.alt} fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover" />
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export function Collections() {
-  return (
-    <section id="collections" aria-labelledby="collections-heading" className="scroll-mt-20 bg-ivory py-28 sm:py-36">
-      <div className="mx-auto max-w-7xl px-4 sm:px-8">
-        <Reveal className="mx-auto max-w-2xl text-center">
-          <p className={eyebrow}>The collections</p>
-          <h2 id="collections-heading" className="mt-5 font-display text-5xl leading-tight text-cocoa sm:text-7xl">
-            Choose her box.
-          </h2>
-          <p className="mt-5 text-base text-cocoa/70">
-            Three boxes, one promise: she&apos;ll feel cared for. Order in minutes on your favourite app.
-          </p>
-        </Reveal>
-        <div className="mt-16 grid gap-6 md:grid-cols-3">
-          {boxes.map((b, i) => (
-            <Reveal key={b.slug} delay={i * 120} className="h-full">
-              <BoxCard box={b} />
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
 
 export function HowItWorks() {
   const steps = [
@@ -152,9 +94,9 @@ export function GiftingCta() {
         </Reveal>
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
           {[
-            { src: "/images/lifestyle/roses-bouquet.webp", alt: "Pink roses and baby's breath" },
-            { src: "/images/lifestyle/book-candle.webp", alt: "A candle, book and flowers" },
-            { src: "/images/lifestyle/lilies-peony.webp", alt: "Lilies and peonies" },
+            { src: "/images/lifestyle/pink-envelopes.webp", alt: "Pink envelopes and a small rose" },
+            { src: "/images/lifestyle/festive-gifting.webp", alt: "Two women in festive dress holding gifts" },
+            { src: "/images/lifestyle/gold-gift.webp", alt: "A gold gift box tied with pink ribbon" },
           ].map((img, i) => (
             <Reveal key={img.src} delay={i * 140} className={i === 1 ? "-mt-10" : "mt-10"}>
               <div className="relative aspect-[3/5] overflow-hidden rounded-full">
@@ -168,13 +110,40 @@ export function GiftingCta() {
   );
 }
 
+export function FaqPreview() {
+  return (
+    <section aria-labelledby="faq" className="bg-ivory py-28">
+      <div className="mx-auto grid max-w-7xl gap-12 px-4 sm:px-8 lg:grid-cols-[0.8fr_1.2fr]">
+        <Reveal>
+          <p className={eyebrow}>Good to know</p>
+          <h2 id="faq" className="mt-5 font-display text-5xl leading-tight text-cocoa sm:text-6xl">Before you order</h2>
+          <Link href="/faq" className="mt-6 inline-block text-xs uppercase tracking-[0.2em] text-rose-deep underline-offset-4 hover:underline">
+            All questions
+          </Link>
+        </Reveal>
+        <Reveal delay={120} className="divide-y divide-cocoa/10 border-y border-cocoa/10">
+          {faqs.slice(0, 4).map((f) => (
+            <details key={f.q} className="group py-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-2xl text-cocoa [&::-webkit-details-marker]:hidden">
+                {f.q}
+                <span aria-hidden="true" className="text-xl text-rose transition group-open:rotate-45">+</span>
+              </summary>
+              <div className="mt-3 max-w-xl text-sm leading-relaxed text-cocoa/75">{f.a}</div>
+            </details>
+          ))}
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 export function CityNotify() {
   return (
-    <section aria-labelledby="city" className="bg-ivory py-24">
+    <section id="city" aria-labelledby="city-heading" className="scroll-mt-20 bg-ivory pb-28">
       <div className="mx-auto max-w-3xl px-4 sm:px-8">
         <Reveal className="rounded-[2.5rem] bg-lilac/70 p-8 sm:p-12">
           <p className={eyebrow}>Delivering in {siteConfig.city}</p>
-          <h2 id="city" className="mt-4 font-display text-4xl text-cocoa sm:text-5xl">Not in {siteConfig.city} yet?</h2>
+          <h2 id="city-heading" className="mt-4 font-display text-4xl text-cocoa sm:text-5xl">Not in {siteConfig.city} yet?</h2>
           <p className="mt-3 text-sm text-cocoa/70">Tell us where you are — we&apos;ll let you know when Sakhi Sukoon reaches your city.</p>
           <div className="mt-8">
             <CityNotifyForm />

@@ -14,7 +14,7 @@ export function BoxCard({ box }: { box: Box }) {
   const more = box.contents.length - shown.length;
   return (
     <article
-      className={`group relative flex h-full flex-col overflow-hidden rounded-[2rem] bg-gradient-to-b ${accents[box.tier]} p-3 shadow-[0_30px_60px_-30px_rgba(90,54,52,0.35)] ring-1 ring-cocoa/5 transition duration-500 hover:-translate-y-1.5`}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-[2rem] bg-gradient-to-b ${accents[box.tier]} p-3 shadow-[0_30px_60px_-30px_rgba(22,21,43,0.35)] ring-1 ring-cocoa/5 transition duration-500 hover:-translate-y-1.5`}
     >
       {box.highlight && (
         <span className="absolute right-6 top-6 z-10 rounded-full bg-ivory/90 px-3 py-1 text-[0.65rem] uppercase tracking-[0.2em] text-rose-deep backdrop-blur">

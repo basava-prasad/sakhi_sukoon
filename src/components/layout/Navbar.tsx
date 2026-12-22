@@ -25,20 +25,20 @@ export function Navbar() {
   return (
     <header
       className={`fixed inset-x-0 top-0 z-50 transition-[background-color,box-shadow,backdrop-filter] duration-500 ${
-        solid ? "bg-ivory/80 shadow-[0_1px_0_rgba(90,54,52,0.08)] backdrop-blur-xl" : "bg-transparent"
+        solid ? "bg-ivory/80 shadow-[0_1px_0_rgba(22,21,43,0.08)] backdrop-blur-xl" : "bg-transparent"
       }`}
     >
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:h-20 sm:px-8" aria-label="Main">
         <Wordmark />
 
-        <ul className="hidden items-center gap-8 md:flex">
+        <ul className="hidden items-center gap-5 lg:flex xl:gap-8">
           {siteConfig.nav.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className={`relative text-[0.8rem] uppercase tracking-[0.2em] transition-colors hover:text-rose-deep ${
+                  className={`relative whitespace-nowrap text-[0.75rem] uppercase tracking-[0.14em] transition-colors xl:text-[0.8rem] xl:tracking-[0.18em] hover:text-rose-deep ${
                     active ? "text-rose-deep" : "text-cocoa/80"
                   } after:absolute after:-bottom-1 after:left-0 after:h-px after:bg-gold after:transition-all ${
                     active ? "after:w-full" : "after:w-0 hover:after:w-full"
@@ -60,7 +60,7 @@ export function Navbar() {
           </Link>
           <button
             type="button"
-            className="grid h-10 w-10 place-items-center rounded-full text-cocoa md:hidden"
+            className="grid h-10 w-10 place-items-center rounded-full text-cocoa lg:hidden"
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? "Close menu" : "Open menu"}
@@ -77,12 +77,14 @@ export function Navbar() {
 
       <div
         id="mobile-menu"
-        className={`overflow-hidden transition-[max-height] duration-500 md:hidden ${open ? "max-h-96" : "max-h-0"}`}
+        className={`transition-[max-height,visibility] duration-500 lg:hidden ${
+          open ? "max-h-[calc(100svh-4rem)] overflow-y-auto" : "invisible max-h-0 overflow-hidden"
+        }`}
       >
         <ul className="flex flex-col gap-1 px-4 pb-6">
           {siteConfig.nav.map((item) => (
             <li key={item.href}>
-              <Link href={item.href} className="block py-3 font-display text-2xl text-cocoa">
+              <Link href={item.href} className="block py-2.5 font-display text-2xl text-cocoa">
                 {item.label}
               </Link>
             </li>

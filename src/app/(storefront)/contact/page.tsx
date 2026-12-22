@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHero } from "@/components/layout/PageHero";
 import { Reveal } from "@/components/animations/Reveal";
+import { CityNotify } from "@/components/home/Sections";
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default function ContactPage() {
           <EnquiryForm />
         </Reveal>
       </section>
+      <CityNotify />
     </>
   );
 }

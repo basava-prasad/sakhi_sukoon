@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
+import { GiftingCta, Testimonials } from "@/components/home/Sections";
+import { MediaSplit, SplitStack, splitRhythm } from "@/components/layout/MediaSplit";
 import { PageHero } from "@/components/layout/PageHero";
 import { Reveal } from "@/components/animations/Reveal";
 
@@ -8,6 +9,9 @@ export const metadata: Metadata = {
   title: "Our story",
   description: "Why we started Sakhi Sukoon — a little box of care, comfort and love.",
 };
+
+/** Approved reviews are re-read from Supabase every five minutes. */
+export const revalidate = 300;
 
 const values = [
   { t: "Comfort first", d: "Every item earns its place by making the hard days a little easier." },
@@ -23,29 +27,45 @@ export default function AboutPage() {
         title={<>From one sakhi <em className="text-shimmer">to another.</em></>}
       />
 
-      <section className="bg-ivory pb-24">
-        <div className="mx-auto grid max-w-7xl items-center gap-14 px-4 sm:px-8 lg:grid-cols-2">
-          <Reveal>
-            <div className="relative aspect-[4/5] overflow-hidden rounded-[2.5rem]">
-              <Image src="/images/lifestyle/book-candle.webp" alt="A candle, an open book and flowers" fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
-            </div>
-          </Reveal>
-          <Reveal delay={120} className="space-y-6 text-lg leading-relaxed text-cocoa/80">
-            <p className="font-display text-3xl leading-snug text-cocoa">
+      <section aria-label="Why we started" className="bg-ivory pb-24">
+        <SplitStack>
+          <MediaSplit
+            media={{ type: "image", src: "/images/lifestyle/peonies-candle.webp", alt: "Pink peonies in a glass vase", position: "50% 0%" }}
+            {...splitRhythm(0)}
+          >
+            <h2 className="font-display text-3xl leading-snug text-cocoa sm:text-4xl">
               <em>Sakhi</em> means a close friend. <em>Sukoon</em> means peace — the deep, exhale kind.
-            </p>
-            <p>
+            </h2>
+            <p className="mt-5 text-base leading-relaxed text-cocoa/75">
               We started Sakhi Sukoon because periods are still treated as something to get through quietly.
               We think they deserve care — the kind a best friend would bring over without being asked.
             </p>
-            <p>
-              So we built boxes that hold everything she needs on those days: soft essentials, a warm cup of tea,
-              something sweet, and a few little things that simply make her smile. All wrapped up beautifully,
-              and delivered quickly across Pune.
+          </MediaSplit>
+          <MediaSplit
+            media={{ type: "image", src: "/images/lifestyle/wrapped-in-blanket.webp", alt: "A woman wrapped in a knitted blanket with a warm mug" }}
+            {...splitRhythm(1)}
+          >
+            <h2 className="font-display text-4xl leading-tight text-cocoa sm:text-5xl">
+              Cramps. Mood swings. <em className="text-rose-deep">The whole mood.</em>
+            </h2>
+            <p className="mt-5 text-base leading-relaxed text-cocoa/75">
+              Some days you just want to curl up and be looked after. Our boxes bring together the essentials and
+              the little comforts — so she can rest, recharge and feel a little more like herself.
             </p>
-            <p className="font-display text-2xl italic text-rose-deep">A little box of care, comfort and love.</p>
-          </Reveal>
-        </div>
+          </MediaSplit>
+          <MediaSplit
+            media={{ type: "image", src: "/images/lifestyle/cosy-bed.webp", alt: "Feet in soft white socks on a pink linen bed" }}
+            {...splitRhythm(2)}
+          >
+            <h2 className="font-display text-4xl leading-tight text-cocoa sm:text-5xl">
+              A little box of care, comfort and love.
+            </h2>
+            <p className="mt-5 text-base leading-relaxed text-cocoa/75">
+              Soft essentials, a warm cup of tea, something sweet, and a few little things that simply make her
+              smile. All wrapped up beautifully, and delivered quickly across Pune.
+            </p>
+          </MediaSplit>
+        </SplitStack>
       </section>
 
       <section aria-labelledby="values" className="bg-gradient-to-b from-lilac/60 to-ivory py-24">
@@ -69,6 +89,8 @@ export default function AboutPage() {
           </div>
         </div>
       </section>
+      <Testimonials />
+      <GiftingCta />
     </>
   );
 }

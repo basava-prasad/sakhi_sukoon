@@ -6,6 +6,8 @@ export const siteConfig = {
   city: "Pune",
   nav: [
     { label: "Shop", href: "/shop" },
+    { label: "What's Inside", href: "/inside" },
+    { label: "The Ritual", href: "/ritual" },
     { label: "Gifting", href: "/gifting" },
     { label: "Our Story", href: "/about" },
     { label: "FAQ", href: "/faq" },

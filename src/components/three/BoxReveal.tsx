@@ -207,7 +207,7 @@ export function BoxReveal() {
         className="relative h-svh w-full overflow-hidden"
         style={{
           background:
-            "radial-gradient(120% 80% at 50% 62%, #fbeee8 0%, #f5dfd7 45%, #ecccc2 100%)",
+            "radial-gradient(120% 80% at 50% 62%, #fff4f7 0%, #fde9ef 45%, #f8d8e3 100%)",
         }}
       >
         {/* Poster (same camera as frame 1) until the first 3D frame is on screen. */}
@@ -255,7 +255,7 @@ export function BoxReveal() {
             ref={(el) => {
               beatRefs.current[i] = el;
             }}
-            className={`${b.to < 1 ? "bottom-[13%]" : "bottom-[17%]"} pointer-events-none invisible absolute inset-x-0 px-6 text-center opacity-0 md:inset-x-auto md:bottom-auto md:left-[calc(5%-1.75rem)] md:top-1/2 md:max-w-[27.5rem] md:-translate-y-1/2 md:rounded-3xl md:bg-[#fbeee8]/75 md:px-7 md:py-6 md:text-left md:backdrop-blur-[6px] lg:left-[calc(6%-1.75rem)]`}
+            className={`${b.to < 1 ? "bottom-[13%]" : "bottom-[17%]"} pointer-events-none invisible absolute inset-x-0 px-6 text-center opacity-0 md:inset-x-auto md:bottom-auto md:left-[calc(5%-1.75rem)] md:top-1/2 md:max-w-[27.5rem] md:-translate-y-1/2 md:rounded-3xl md:bg-[#fff4f7]/75 md:px-7 md:py-6 md:text-left md:backdrop-blur-[6px] lg:left-[calc(6%-1.75rem)]`}
           >
             <p className="text-[0.68rem] uppercase tracking-[0.35em] text-gold">{b.eyebrow}</p>
             <p className="mt-3 font-display text-3xl leading-tight text-cocoa sm:text-4xl lg:text-5xl">{b.text}</p>
@@ -275,8 +275,8 @@ export function BoxReveal() {
 
         <div ref={ctaRef} className="invisible absolute inset-x-0 bottom-[5%] flex justify-center opacity-0">
           <Link
-            href="#collections"
-            className="rounded-full bg-rose-deep/95 px-7 py-3.5 text-xs uppercase tracking-[0.2em] text-ivory shadow-[0_18px_40px_-18px_rgba(90,54,52,0.6)] transition hover:bg-cocoa"
+            href="/shop"
+            className="rounded-full bg-rose-deep/95 px-7 py-3.5 text-xs uppercase tracking-[0.2em] text-ivory shadow-[0_18px_40px_-18px_rgba(22,21,43,0.6)] transition hover:bg-cocoa"
           >
             Choose your box
           </Link>
@@ -288,7 +288,7 @@ export function BoxReveal() {
 
 function StaticReveal() {
   return (
-    <section aria-label="The Sakhi Sukoon gift box" className="bg-[#f5dfd7] px-4 py-24 sm:px-8">
+    <section aria-label="The Sakhi Sukoon gift box" className="bg-[#fde9ef] px-4 py-24 sm:px-8">
       <div className="mx-auto max-w-6xl text-center">
         <p className="text-[0.7rem] uppercase tracking-[0.35em] text-gold">Inside</p>
         <h2 className="mt-4 font-display text-4xl leading-tight text-cocoa sm:text-6xl">
@@ -298,7 +298,7 @@ function StaticReveal() {
           <Image src={HERO} alt="The open Sakhi Sukoon box with its contents" fill sizes="(min-width: 1152px) 1152px, 100vw" className="object-cover" />
         </div>
         <Link
-          href="#collections"
+          href="/shop"
           className="mt-10 inline-block rounded-full bg-rose-deep px-7 py-3.5 text-xs uppercase tracking-[0.2em] text-ivory transition hover:bg-cocoa"
         >
           Choose your box

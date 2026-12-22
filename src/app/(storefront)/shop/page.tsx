@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { PageHero } from "@/components/layout/PageHero";
 import { Reveal } from "@/components/animations/Reveal";
+import { FindYourBox } from "@/components/home/FindYourBox";
+import { FaqPreview } from "@/components/home/Sections";
 import { BoxCard } from "@/components/products/BoxCard";
 import { boxes, formatINR, items, type ItemKey } from "@/config/catalog";
 
@@ -28,6 +30,8 @@ export default function ShopPage() {
           ))}
         </div>
       </section>
+
+      <FindYourBox />
 
       <section aria-labelledby="compare" className="bg-shell/50 py-24">
         <div className="mx-auto max-w-5xl px-4 sm:px-8">
@@ -66,6 +70,7 @@ export default function ShopPage() {
           </div>
         </div>
       </section>
+      <FaqPreview />
     </>
   );
 }
